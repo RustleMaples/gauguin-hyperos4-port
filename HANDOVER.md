@@ -1,7 +1,7 @@
 # Gauguin HyperOS 4 (`vermeer` → `gauguin`) Porting Handover
 
 > **Rule**: Update this file before every `git push` so PC and Tablet Agents stay 100% synced.
-> **Last Updated**: 2026-12-11 21:48 (+08:00)
+> **Last Updated**: 2026-12-11 21:55 (+08:00)
 
 ## 1. Current Status
 - **Phase**: Core cross-version porting steps implemented (VNDK v30 APEX + SELinux 30.0 mapping + `displayconfig` + `gauguinpro.xml`), formal CI porting starts **2026-12-12 10:00 +08:00**.
@@ -34,3 +34,4 @@
 | 2026-12-11 21:33 | Initialized `gauguin-hyperos4-port` (`0febce13f`) | Created `AGENTS.md`, `HANDOVER.md`, `.gitattributes`, `config/`, `overlays/`, `scripts/`, and `.github/workflows/port_hyperos4.yml`. |
 | 2026-12-11 21:40 | Foundational porting prep (`a6a5ce0c7`) | Pulled `gauguinpro.xml` & full `/mi_ext` inventory; updated `device.env` (`9126805504`, `qti_dynamic_partitions`, `VNDK=30`) and `pack_rom.sh` (`lpmake`). |
 | 2026-12-11 21:48 | Implemented VNDK v30 APEX + SELinux 30.0 + displayconfig porting steps | Pulled 5 SELinux `30.0` CIL mappings & 3 `displayconfig` XMLs into `overlays/`; upgraded `port_vermeer_to_gauguin.sh` to copy `com.android.vndk.v30.apex`, ensure `30.0.cil` mappings, check VINTF `compatibility_matrix.device.xml`, and inject `displayconfig`. |
+| 2026-12-11 21:55 | Unpacked base port ROM (`super.img.zst`) locally & added CI `zstd` support | Stream-extracted `gauguin-ota_image_OS4.0.5.0.XJSCNXM-17.0-Stable_2610fix-2in1.zip` into `port_work/base/images/` (`mi_ext`, `odm`, `product`, `system`, `system_ext`, `vendor`); added `scripts/unpack_super.py`, `super.img.zst` handling in `unpack_rom.sh`, and `zstd`/`python3` in `port_hyperos4.yml`. |

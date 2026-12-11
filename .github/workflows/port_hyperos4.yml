@@ -45,7 +45,7 @@ jobs:
       - name: 3. Install ROM tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y aria2 p7zip-full erofs-utils android-sdk-libsparse-utils zip unzip curl
+          sudo apt-get install -y aria2 p7zip-full erofs-utils android-sdk-libsparse-utils zip unzip curl zstd python3
           curl -fsSL "https://github.com/ssut/payload-dumper-go/releases/download/1.2.2/payload-dumper-go_1.2.2_linux_amd64.tar.gz" -o pdg.tar.gz
           sudo tar -xzf pdg.tar.gz -C /usr/local/bin payload-dumper-go
           rm -f pdg.tar.gz
