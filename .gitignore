@@ -1,0 +1,17 @@
+# Never commit unpacked ROM trees, images, or large archives
+work/
+out/
+roms/
+tmp/
+*.img
+*.zip
+*.7z
+*.7z.*
+*.bin
+*.tar
+*.tar.*
+*.br
+*.dat
+*.log
+.DS_Store
+Thumbs.db

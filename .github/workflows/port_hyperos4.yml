@@ -1,0 +1,85 @@
+name: Port HyperOS 4 (K70 vermeer -> gauguin)
+
+on:
+  workflow_dispatch:
+    inputs:
+      base_rom_url:
+        description: "Direct URL to verified gauguin HyperOS 4 base ROM zip"
+        required: true
+        type: string
+      port_rom_url:
+        description: "Direct URL to Redmi K70 (vermeer) HyperOS 4 donor ROM zip"
+        required: true
+        type: string
+      debloat_6gb:
+        description: "Apply 6GB RAM debloat list"
+        required: false
+        default: true
+        type: boolean
+      extract_core_jars_only:
+        description: "Only extract framework/services/SystemUI for tablet inspection"
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  port:
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - name: 1. Free disk space on runner (~60GB)
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: 2. Checkout porting repository
+        uses: actions/checkout@v4
+
+      - name: 3. Install ROM tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y aria2 p7zip-full erofs-utils android-sdk-libsparse-utils zip unzip curl
+          curl -fsSL "https://github.com/ssut/payload-dumper-go/releases/download/1.2.2/payload-dumper-go_1.2.2_linux_amd64.tar.gz" -o pdg.tar.gz
+          sudo tar -xzf pdg.tar.gz -C /usr/local/bin payload-dumper-go
+          rm -f pdg.tar.gz
+          df -h
+
+      - name: 4. Download Base & Donor ROMs
+        run: |
+          mkdir -p work/downloads
+          aria2c -x16 -s16 -k1M -o work/downloads/base.zip "${{ inputs.base_rom_url }}"
+          aria2c -x16 -s16 -k1M -o work/downloads/port.zip "${{ inputs.port_rom_url }}"
+
+      - name: 5. Unpack Base & Donor ROMs
+        run: |
+          chmod +x scripts/*.sh
+          ./scripts/unpack_rom.sh base work/downloads/base.zip work/base
+          rm -f work/downloads/base.zip
+          ./scripts/unpack_rom.sh port work/downloads/port.zip work/port
+          rm -f work/downloads/port.zip
+
+      - name: 6. Port vermeer -> gauguin
+        env:
+          DEBLOAT_6GB: ${{ inputs.debloat_6gb }}
+          EXTRACT_CORE_JARS_ONLY: ${{ inputs.extract_core_jars_only }}
+        run: |
+          ./scripts/port_vermeer_to_gauguin.sh "$PWD/work" "$PWD"
+
+      - name: 7. Repack & Split (unless core-jars-only)
+        if: ${{ !inputs.extract_core_jars_only }}
+        run: |
+          ./scripts/pack_rom.sh "$PWD/work" "$PWD"
+
+      - name: 8. Publish Release artifacts
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="port-${{ github.run_number }}-${GITHUB_SHA::7}"
+          gh release create "$TAG" work/out/*             --title "gauguin HyperOS 4 K70 Port ($TAG)"             --notes "Donor: vermeer | Base: gauguin HyperOS 4 | Commit: ${{ github.sha }}"

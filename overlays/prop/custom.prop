@@ -1,0 +1,8 @@
+# Custom property overrides for gauguin (SM7225, 1080x2400, 440dpi, 6GB RAM)
+ro.sf.lcd_density=440
+ro.product.mod_device=gauguin
+persist.sys.miui_optimization=true
+
+# Reduce heavy real-time blur overhead on Adreno 619 + 6GB RAM
+persist.sys.background_blur_supported=false
+ro.surface_flinger.supports_background_blur=0

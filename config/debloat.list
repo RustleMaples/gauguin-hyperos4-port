@@ -1,0 +1,27 @@
+# 6GB RAM Debloat List for gauguin HyperOS 4
+# Relative paths inside partition root (system/, product/, system_ext/, mi_ext/).
+# Lines starting with # are comments. Review and customize on 2026-12-12.
+
+# --- Ads, Analytics & Telemetry ---
+product/app/MSA
+product/app/AnalyticsCore
+product/priv-app/MIService
+system_ext/priv-app/MIUISystemAdSolution
+
+# --- Heavy AI / LLM / Cross-Device Services (high RAM usage on 6GB) ---
+# Uncomment after confirming which ones are safe to drop on your ROM layout:
+# product/priv-app/MIUIAiasstService
+# product/app/AiEngine
+# product/priv-app/MiLink
+# product/priv-app/MiLinkService
+# product/priv-app/MiuiMagicCompose
+
+# --- Redundant Preinstalled Apps ---
+product/app/MIUIGameCenter
+product/app/MIUIVideo
+product/app/MIUIMusic
+product/app/MIUIBrowser
+product/app/MIUIYoupin
+product/app/MIUIHuanji
+product/app/MIUIVirtualSim
+product/app/XiaoAiSpeechEngine

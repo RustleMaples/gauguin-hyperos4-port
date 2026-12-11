@@ -1,0 +1,5 @@
+; Extra SELinux CIL rules appended to system_ext/etc/selinux/ or plat_sepolicy
+; Verify exact type names against donor/base sepolicy before enabling in port script.
+; Example (TcmReceiver / MiCharge):
+; (dontaudit platform_app_36 vendor_dpmtcm_socket (sock_file (write)))
+; (dontaudit system_app hal_micharge_hwservice (service_manager (find)))
