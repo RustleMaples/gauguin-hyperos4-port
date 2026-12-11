@@ -2,8 +2,8 @@
 set -euo pipefail
 
 # Merge BASE (gauguin vendor/odm/mi_ext) + PORT (K70 vermeer system/system_ext/product),
-# preserve SELinux xattrs/contexts, apply 6GB debloat, overlays, props,
-# and export core JARs/APKs for tablet inspection.
+# copy VNDK v30 APEX, ensure SELinux 30.0.cil mappings, apply 6GB debloat,
+# apply gauguinpro device_features/displayconfig/props, and export core JARs/APKs.
 
 WORK_DIR="${1:?Usage: $0 <work_dir> <repo_dir>}"
 REPO_DIR="${2:?Missing repo_dir}"
@@ -14,10 +14,9 @@ BASE_IMG="$WORK_DIR/base/images"
 PORT_IMG="$WORK_DIR/port/images"
 STAGE_IMG="$WORK_DIR/stage/images"
 STAGE_ROOT="$WORK_DIR/stage/rootfs"
-STAGE_CFG="$WORK_DIR/stage/config"
 OUT_DIR="$WORK_DIR/out"
 
-mkdir -p "$STAGE_IMG" "$STAGE_ROOT" "$STAGE_CFG" "$OUT_DIR"
+mkdir -p "$STAGE_IMG" "$STAGE_ROOT" "$OUT_DIR"
 
 extract_fs() {
   local img="$1"
@@ -40,14 +39,25 @@ extract_fs() {
 }
 
 echo "=== 1. Extract BASE partitions ($BASE_PARTITIONS) ==="
-for p in $BASE_PARTITIONS; do
+mkdir -p "$WORK_DIR/base/rootfs"
+for p in $BASE_PARTITIONS system system_ext product; do
   for cand in "$BASE_IMG/${p}.img" "$BASE_IMG/${p}_a.img"; do
     if [ -f "$cand" ]; then
-      cp -f "$cand" "$STAGE_IMG/${p}.img"
-      extract_fs "$cand" "$STAGE_ROOT"
+      if [[ " $BASE_PARTITIONS " == *" $p "* ]]; then
+        cp -f "$cand" "$STAGE_IMG/${p}.img"
+      fi
+      extract_fs "$cand" "$WORK_DIR/base/rootfs"
       break
     fi
   done
+done
+
+# Mirror kept BASE partitions into stage/rootfs for reference/inspection
+for p in $BASE_PARTITIONS; do
+  if [ -d "$WORK_DIR/base/rootfs/$p" ]; then
+    sudo rm -rf "$STAGE_ROOT/$p"
+    sudo cp -a --preserve=all "$WORK_DIR/base/rootfs/$p" "$STAGE_ROOT/$p"
+  fi
 done
 
 echo "=== 2. Extract PORT partitions ($PORT_PARTITIONS) ==="
@@ -75,7 +85,56 @@ if [ "${EXTRACT_CORE_JARS_ONLY:-false}" = "true" ]; then
   exit 0
 fi
 
-echo "=== 4. Apply 6GB debloat list ==="
+echo "=== 4. Port VNDK v${VNDK_VERSION:-30} APEX ==="
+VNDK_APEX="com.android.vndk.v${VNDK_VERSION:-30}.apex"
+PORT_APEX_DIR="$STAGE_ROOT/system_ext/apex"
+BASE_APEX_SRC="$WORK_DIR/base/rootfs/system_ext/apex/$VNDK_APEX"
+if [ ! -f "$PORT_APEX_DIR/$VNDK_APEX" ]; then
+  if [ -f "$BASE_APEX_SRC" ]; then
+    echo "Copying $VNDK_APEX from BASE system_ext/apex..."
+    sudo mkdir -p "$PORT_APEX_DIR"
+    sudo cp -a --preserve=all "$BASE_APEX_SRC" "$PORT_APEX_DIR/$VNDK_APEX"
+  else
+    echo "ERROR: $VNDK_APEX missing in both PORT and BASE system_ext/apex!"
+    exit 1
+  fi
+else
+  echo "$VNDK_APEX already present in PORT system_ext/apex."
+fi
+
+echo "=== 5. Ensure SELinux ${VNDK_VERSION:-30}.0 CIL mappings ==="
+ensure_selinux_map() {
+  local part_name="$1"
+  local target_dir="$2"
+  local base_dir="$3"
+  local overlay_dir="$REPO_DIR/overlays/selinux_mapping_30/$part_name"
+
+  sudo mkdir -p "$target_dir"
+  for fname in "${VNDK_VERSION:-30}.0.cil" "${VNDK_VERSION:-30}.0.compat.cil"; do
+    if [ ! -f "$target_dir/$fname" ]; then
+      if [ -f "$base_dir/$fname" ]; then
+        echo "Copying $part_name SELinux mapping from BASE: $fname"
+        sudo cp -a --preserve=all "$base_dir/$fname" "$target_dir/$fname"
+      elif [ -f "$overlay_dir/$fname" ]; then
+        echo "Copying $part_name SELinux mapping from repo overlay: $fname"
+        sudo cp -f "$overlay_dir/$fname" "$target_dir/$fname"
+        sudo chmod 0644 "$target_dir/$fname"
+      fi
+    fi
+  done
+}
+
+ensure_selinux_map "system"   "$STAGE_ROOT/system/system/etc/selinux/mapping"   "$WORK_DIR/base/rootfs/system/system/etc/selinux/mapping"
+ensure_selinux_map "system_ext"   "$STAGE_ROOT/system_ext/etc/selinux/mapping"   "$WORK_DIR/base/rootfs/system_ext/etc/selinux/mapping"
+ensure_selinux_map "product"   "$STAGE_ROOT/product/etc/selinux/mapping"   "$WORK_DIR/base/rootfs/product/etc/selinux/mapping"
+
+echo "=== 6. Check VINTF compatibility matrix ==="
+if [ -f "$WORK_DIR/base/rootfs/system/system/etc/vintf/compatibility_matrix.device.xml" ] &&    [ ! -f "$STAGE_ROOT/system/system/etc/vintf/compatibility_matrix.device.xml" ]; then
+  echo "Copying compatibility_matrix.device.xml from BASE system..."
+  sudo cp -a --preserve=all     "$WORK_DIR/base/rootfs/system/system/etc/vintf/compatibility_matrix.device.xml"     "$STAGE_ROOT/system/system/etc/vintf/compatibility_matrix.device.xml"
+fi
+
+echo "=== 7. Apply 6GB debloat list ==="
 if [ "${DEBLOAT_6GB:-true}" = "true" ] && [ -f "$REPO_DIR/config/debloat.list" ]; then
   while IFS= read -r line || [ -n "$line" ]; do
     line="${line%%#*}"
@@ -88,15 +147,20 @@ if [ "${DEBLOAT_6GB:-true}" = "true" ] && [ -f "$REPO_DIR/config/debloat.list" ]
   done < "$REPO_DIR/config/debloat.list"
 fi
 
-echo "=== 5. Apply gauguinpro device_features & custom.prop ==="
+echo "=== 8. Apply gauguinpro device_features, displayconfig & custom.prop ==="
 if ls "$REPO_DIR/overlays/device_features/"*.xml >/dev/null 2>&1; then
-  for feat_root in "$STAGE_ROOT/product/etc/device_features" "$STAGE_ROOT/mi_ext/product/etc/device_features"; do
-    if [ -d "$(dirname "$feat_root")" ]; then
-      sudo mkdir -p "$feat_root"
-      sudo rm -f "$feat_root/vermeer.xml"
-      sudo cp -f "$REPO_DIR/overlays/device_features/"*.xml "$feat_root/"
-    fi
-  done
+  FEAT_DIR="$STAGE_ROOT/product/etc/device_features"
+  sudo mkdir -p "$FEAT_DIR"
+  sudo rm -f "$FEAT_DIR/vermeer.xml"
+  sudo cp -f "$REPO_DIR/overlays/device_features/"*.xml "$FEAT_DIR/"
+  sudo chmod 0644 "$FEAT_DIR/"*.xml
+fi
+
+if ls "$REPO_DIR/overlays/displayconfig/"*.xml >/dev/null 2>&1; then
+  DC_DIR="$STAGE_ROOT/product/etc/displayconfig"
+  sudo mkdir -p "$DC_DIR"
+  sudo cp -f "$REPO_DIR/overlays/displayconfig/"*.xml "$DC_DIR/"
+  sudo chmod 0644 "$DC_DIR/"*.xml
 fi
 
 if [ -f "$REPO_DIR/overlays/prop/custom.prop" ] && [ -f "$STAGE_ROOT/product/etc/build.prop" ]; then

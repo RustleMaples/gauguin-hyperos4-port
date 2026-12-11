@@ -1,24 +1,30 @@
 # Gauguin HyperOS 4 (`vermeer` → `gauguin`) Porting Handover
 
 > **Rule**: Update this file before every `git push` so PC and Tablet Agents stay 100% synced.
-> **Last Updated**: 2026-12-11 21:40 (+08:00)
+> **Last Updated**: 2026-12-11 21:48 (+08:00)
 
 ## 1. Current Status
-- **Phase**: Foundational porting prep completed (formal porting starts **2026-12-12 10:00 +08:00**).
+- **Phase**: Core cross-version porting steps implemented (VNDK v30 APEX + SELinux 30.0 mapping + `displayconfig` + `gauguinpro.xml`), formal CI porting starts **2026-12-12 10:00 +08:00**.
 - **Verified Device Baseline (from live phone)**:
   - `ro.product.vendor.device = gauguinpro`, `ro.vndk.version = 30`, `ro.sf.lcd_density = 440`.
   - Non-A/B `super` size: `9126805504` bytes (8.5 GiB), `metadata_size = 65536`, `slots = 2`, group `qti_dynamic_partitions`.
   - 6 EROFS dynamic partitions: `vendor`, `odm`, `mi_ext`, `system`, `system_ext`, `product`.
-  - Base port relies heavily on `/mi_ext` overlayfs (`device_features/gauguinpro.xml`, `displayconfig/`, `vintf/`, `init/`, `overlay/`, `framework/`).
-- **Captured Artifacts in Repo**:
-  - `overlays/device_features/gauguinpro.xml` (26,053 bytes)
-  - `docs/base_mi_ext_inventory.txt` (21,830 bytes, full `/mi_ext` tree + `/mi_ext/etc/build.prop`)
+  - Base port relies on `/mi_ext` overlayfs (`device_features/gauguinpro.xml`, `displayconfig/`, `vintf/`, `init/`, `overlay/`, `framework/`).
+- **Ported/Archived Overlays in Repo**:
+  - `overlays/device_features/gauguinpro.xml` (26 KB)
+  - `overlays/displayconfig/display_id_*.xml` (3 panel XMLs)
+  - `overlays/selinux_mapping_30/{system,system_ext,product}/30.0{.compat,}.cil` (5 CIL mapping files)
+  - `docs/base_mi_ext_inventory.txt` (full `/mi_ext` tree + `/mi_ext/etc/build.prop`)
+- **Automated Core Porting Pipeline (`scripts/port_vermeer_to_gauguin.sh`)**:
+  - Copies `com.android.vndk.v30.apex` (109 MB) from BASE `system_ext/apex/` into PORT `system_ext/apex/`.
+  - Ensures SELinux `30.0.cil` & `30.0.compat.cil` exist in `system`, `system_ext`, and `product` (BASE first, repo fallback).
+  - Preserves `compatibility_matrix.device.xml` fallback, replaces `vermeer.xml` with `gauguinpro.xml`, injects `displayconfig`, applies 6GB debloat + `custom.prop`, and keeps BASE `vendor`/`odm`/`mi_ext`.
 - **Kernel**: `RustleMaples/android_kernel_xiaomi_gauguin` @ `fb5ca72be` (Mi Turbo Charge + `zstd` 6GB ZRAM + `swappiness=140`).
 
 ## 2. Next Steps (2026-12-12 10:00)
 - [ ] Provide `base_rom_url` (verified `gauguin` HyperOS 4 port) and `port_rom_url` (K70 `vermeer` Stable).
-- [ ] Inspect/diff base `mi_ext` vs K70 `mi_ext` (decide what to keep in `mi_ext` vs replace from K70 `product`/`system_ext`).
-- [ ] Wire `lpmake` binary (from `otatools`) into `.github/workflows/port_hyperos4.yml` + preserve `fs_config` / `file_contexts`.
+- [ ] Inspect/diff base `mi_ext` vs K70 `mi_ext` (decide what to keep in `mi_ext` vs pull from K70).
+- [ ] Wire `lpmake` binary (from `otatools`) into `.github/workflows/port_hyperos4.yml`.
 - [ ] Extract `core-jars-for-tablet.zip` via `port_hyperos4.yml` (`extract_core_jars_only=true`) if smali inspection is needed.
 - [ ] Run first full CI build, flash & capture `logcat` / `dmesg` on `gauguin`.
 
@@ -26,4 +32,5 @@
 | Time (+08:00) | Action | Notes |
 | :--- | :--- | :--- |
 | 2026-12-11 21:33 | Initialized `gauguin-hyperos4-port` (`0febce13f`) | Created `AGENTS.md`, `HANDOVER.md`, `.gitattributes`, `config/`, `overlays/`, `scripts/`, and `.github/workflows/port_hyperos4.yml`. |
-| 2026-12-11 21:40 | Foundational porting prep | Pulled `gauguinpro.xml` & full `/mi_ext` inventory from live phone; updated `config/device.env` with exact `super` geometry (`9126805504`, `qti_dynamic_partitions`, `VNDK=30`, `gauguinpro`); upgraded `port_vermeer_to_gauguin.sh` (xattr preservation + `mi_ext` features) and `pack_rom.sh` (size budget check + Non-A/B `lpmake` `super.img`). |
+| 2026-12-11 21:40 | Foundational porting prep (`a6a5ce0c7`) | Pulled `gauguinpro.xml` & full `/mi_ext` inventory; updated `device.env` (`9126805504`, `qti_dynamic_partitions`, `VNDK=30`) and `pack_rom.sh` (`lpmake`). |
+| 2026-12-11 21:48 | Implemented VNDK v30 APEX + SELinux 30.0 + displayconfig porting steps | Pulled 5 SELinux `30.0` CIL mappings & 3 `displayconfig` XMLs into `overlays/`; upgraded `port_vermeer_to_gauguin.sh` to copy `com.android.vndk.v30.apex`, ensure `30.0.cil` mappings, check VINTF `compatibility_matrix.device.xml`, and inject `displayconfig`. |
