@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Merge BASE (gauguin vendor/odm) + PORT (K70 vermeer system/system_ext/product/mi_ext),
-# apply 6GB debloat, overlays, props, and export core JARs/APKs for tablet inspection.
+# Merge BASE (gauguin vendor/odm/mi_ext) + PORT (K70 vermeer system/system_ext/product),
+# preserve SELinux xattrs/contexts, apply 6GB debloat, overlays, props,
+# and export core JARs/APKs for tablet inspection.
 
 WORK_DIR="${1:?Usage: $0 <work_dir> <repo_dir>}"
 REPO_DIR="${2:?Missing repo_dir}"
@@ -13,9 +14,10 @@ BASE_IMG="$WORK_DIR/base/images"
 PORT_IMG="$WORK_DIR/port/images"
 STAGE_IMG="$WORK_DIR/stage/images"
 STAGE_ROOT="$WORK_DIR/stage/rootfs"
+STAGE_CFG="$WORK_DIR/stage/config"
 OUT_DIR="$WORK_DIR/out"
 
-mkdir -p "$STAGE_IMG" "$STAGE_ROOT" "$OUT_DIR"
+mkdir -p "$STAGE_IMG" "$STAGE_ROOT" "$STAGE_CFG" "$OUT_DIR"
 
 extract_fs() {
   local img="$1"
@@ -24,14 +26,14 @@ extract_fs() {
   part="$(basename "$img" .img)"
   mkdir -p "$dst/$part"
 
-  if extract.erofs -i "$img" -o "$dst" -x >/dev/null 2>&1; then
-    echo "Extracted EROFS: $part"
+  if command -v extract.erofs >/dev/null 2>&1 && extract.erofs -i "$img" -o "$dst" -x >/dev/null 2>&1; then
+    echo "Extracted EROFS via extract.erofs: $part"
   else
-    echo "Fallback mount/copy for ext4/raw: $part"
+    echo "Mounting and preserving xattrs/SELinux contexts for: $part"
     local mnt="$WORK_DIR/mnt_$part"
     mkdir -p "$mnt"
     sudo mount -o ro,loop "$img" "$mnt"
-    sudo cp -a "$mnt/." "$dst/$part/"
+    sudo cp -a --preserve=all "$mnt/." "$dst/$part/"
     sudo umount "$mnt"
     rmdir "$mnt"
   fi
@@ -86,17 +88,22 @@ if [ "${DEBLOAT_6GB:-true}" = "true" ] && [ -f "$REPO_DIR/config/debloat.list" ]
   done < "$REPO_DIR/config/debloat.list"
 fi
 
-echo "=== 5. Apply gauguin device_features & custom.prop ==="
+echo "=== 5. Apply gauguinpro device_features & custom.prop ==="
 if ls "$REPO_DIR/overlays/device_features/"*.xml >/dev/null 2>&1; then
-  FEAT_DIR="$STAGE_ROOT/product/etc/device_features"
-  mkdir -p "$FEAT_DIR"
-  rm -f "$FEAT_DIR/vermeer.xml"
-  cp -f "$REPO_DIR/overlays/device_features/"*.xml "$FEAT_DIR/"
+  for feat_root in "$STAGE_ROOT/product/etc/device_features" "$STAGE_ROOT/mi_ext/product/etc/device_features"; do
+    if [ -d "$(dirname "$feat_root")" ]; then
+      sudo mkdir -p "$feat_root"
+      sudo rm -f "$feat_root/vermeer.xml"
+      sudo cp -f "$REPO_DIR/overlays/device_features/"*.xml "$feat_root/"
+    fi
+  done
 fi
 
 if [ -f "$REPO_DIR/overlays/prop/custom.prop" ] && [ -f "$STAGE_ROOT/product/etc/build.prop" ]; then
-  echo "" >> "$STAGE_ROOT/product/etc/build.prop"
-  cat "$REPO_DIR/overlays/prop/custom.prop" >> "$STAGE_ROOT/product/etc/build.prop"
+  {
+    echo ""
+    cat "$REPO_DIR/overlays/prop/custom.prop"
+  } | sudo tee -a "$STAGE_ROOT/product/etc/build.prop" >/dev/null
 fi
 
 echo "Port staging completed under $STAGE_ROOT"
