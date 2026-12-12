@@ -2,8 +2,9 @@
 set -euo pipefail
 
 # Merge BASE (gauguin vendor/odm/mi_ext) + PORT (K70 vermeer system/system_ext/product),
-# copy VNDK v30 APEX, ensure SELinux 30.0.cil mappings, apply 6GB debloat,
-# apply gauguinpro device_features/displayconfig/props, and export core JARs/APKs.
+# copy VNDK v30 APEX (and drop unused v31-v33), ensure SELinux 30.0.cil mappings,
+# apply 6GB debloat, gauguinpro device_features/displayconfig/props, and export core JARs.
+# Works both on GitHub Actions (from .img files) and locally in WSL (with pre-extracted rootfs).
 
 WORK_DIR="${1:?Usage: $0 <work_dir> <repo_dir>}"
 REPO_DIR="${2:?Missing repo_dir}"
@@ -25,7 +26,9 @@ extract_fs() {
   part="$(basename "$img" .img)"
   mkdir -p "$dst/$part"
 
-  if command -v extract.erofs >/dev/null 2>&1 && extract.erofs -i "$img" -o "$dst" -x >/dev/null 2>&1; then
+  if command -v fsck.erofs >/dev/null 2>&1 && fsck.erofs --extract="$dst/$part" --xattrs --preserve --force --overwrite "$img" >/dev/null 2>&1; then
+    echo "Extracted EROFS via fsck.erofs: $part"
+  elif command -v extract.erofs >/dev/null 2>&1 && extract.erofs -i "$img" -o "$dst" -x >/dev/null 2>&1; then
     echo "Extracted EROFS via extract.erofs: $part"
   else
     echo "Mounting and preserving xattrs/SELinux contexts for: $part"
@@ -38,9 +41,12 @@ extract_fs() {
   fi
 }
 
-echo "=== 1. Extract BASE partitions ($BASE_PARTITIONS) ==="
+echo "=== 1. Prepare BASE rootfs ($BASE_PARTITIONS + system/system_ext/product refs) ==="
 mkdir -p "$WORK_DIR/base/rootfs"
 for p in $BASE_PARTITIONS system system_ext product; do
+  if [ -d "$WORK_DIR/base/rootfs/$p" ] && [ "$(ls -A "$WORK_DIR/base/rootfs/$p" 2>/dev/null)" ]; then
+    continue
+  fi
   for cand in "$BASE_IMG/${p}.img" "$BASE_IMG/${p}_a.img"; do
     if [ -f "$cand" ]; then
       if [[ " $BASE_PARTITIONS " == *" $p "* ]]; then
@@ -52,32 +58,47 @@ for p in $BASE_PARTITIONS system system_ext product; do
   done
 done
 
-# Mirror kept BASE partitions into stage/rootfs for reference/inspection
-for p in $BASE_PARTITIONS; do
-  if [ -d "$WORK_DIR/base/rootfs/$p" ]; then
-    sudo rm -rf "$STAGE_ROOT/$p"
-    sudo cp -a --preserve=all "$WORK_DIR/base/rootfs/$p" "$STAGE_ROOT/$p"
-  fi
-done
-
-echo "=== 2. Extract PORT partitions ($PORT_PARTITIONS) ==="
+echo "=== 2. Prepare PORT rootfs ($PORT_PARTITIONS) ==="
+mkdir -p "$WORK_DIR/port/rootfs"
 for p in $PORT_PARTITIONS; do
+  if [ -d "$WORK_DIR/port/rootfs/$p" ] && [ "$(ls -A "$WORK_DIR/port/rootfs/$p" 2>/dev/null)" ]; then
+    continue
+  fi
   for cand in "$PORT_IMG/${p}.img" "$PORT_IMG/${p}_a.img"; do
     if [ -f "$cand" ]; then
-      extract_fs "$cand" "$STAGE_ROOT"
+      extract_fs "$cand" "$WORK_DIR/port/rootfs"
       break
     fi
   done
 done
 
+if [ "${INPLACE_PORT_ROOTFS:-false}" = "true" ]; then
+  echo "Using in-place WORK_DIR/port/rootfs as staging tree (disk-saving mode)."
+  TARGET_ROOT="$WORK_DIR/port/rootfs"
+else
+  for p in $BASE_PARTITIONS; do
+    if [ -d "$WORK_DIR/base/rootfs/$p" ]; then
+      sudo rm -rf "$STAGE_ROOT/$p"
+      sudo cp -a --preserve=all "$WORK_DIR/base/rootfs/$p" "$STAGE_ROOT/$p"
+    fi
+  done
+  for p in $PORT_PARTITIONS; do
+    if [ -d "$WORK_DIR/port/rootfs/$p" ]; then
+      sudo rm -rf "$STAGE_ROOT/$p"
+      sudo cp -a --preserve=all "$WORK_DIR/port/rootfs/$p" "$STAGE_ROOT/$p"
+    fi
+  done
+  TARGET_ROOT="$STAGE_ROOT"
+fi
+
 echo "=== 3. Export core JARs/APKs for tablet inspection ==="
 CORE_DIR="$WORK_DIR/core_jars"
 mkdir -p "$CORE_DIR"
-for f in   "$STAGE_ROOT/system/system/framework/framework.jar"   "$STAGE_ROOT/system/system/framework/services.jar"   "$STAGE_ROOT/system_ext/framework/miui-services.jar"   "$STAGE_ROOT/product/priv-app/MiuiSystemUI/MiuiSystemUI.apk"   "$STAGE_ROOT/product/app/MiuiSystemUI/MiuiSystemUI.apk"; do
+for f in   "$TARGET_ROOT/system/system/framework/framework.jar"   "$TARGET_ROOT/system/system/framework/services.jar"   "$TARGET_ROOT/system_ext/framework/miui-services.jar"   "$TARGET_ROOT/product/priv-app/MiuiSystemUI/MiuiSystemUI.apk"   "$TARGET_ROOT/product/app/MiuiSystemUI/MiuiSystemUI.apk"; do
   [ -f "$f" ] && cp -f "$f" "$CORE_DIR/"
 done
 if [ "$(ls -A "$CORE_DIR")" ]; then
-  (cd "$CORE_DIR" && zip -r9 "$OUT_DIR/core-jars-for-tablet.zip" ./*)
+  (cd "$CORE_DIR" && zip -r9 "$OUT_DIR/core-jars-for-tablet.zip" ./* >/dev/null)
 fi
 
 if [ "${EXTRACT_CORE_JARS_ONLY:-false}" = "true" ]; then
@@ -85,9 +106,9 @@ if [ "${EXTRACT_CORE_JARS_ONLY:-false}" = "true" ]; then
   exit 0
 fi
 
-echo "=== 4. Port VNDK v${VNDK_VERSION:-30} APEX ==="
+echo "=== 4. Port VNDK v${VNDK_VERSION:-30} APEX & drop unused v31-v33 ==="
 VNDK_APEX="com.android.vndk.v${VNDK_VERSION:-30}.apex"
-PORT_APEX_DIR="$STAGE_ROOT/system_ext/apex"
+PORT_APEX_DIR="$TARGET_ROOT/system_ext/apex"
 BASE_APEX_SRC="$WORK_DIR/base/rootfs/system_ext/apex/$VNDK_APEX"
 if [ ! -f "$PORT_APEX_DIR/$VNDK_APEX" ]; then
   if [ -f "$BASE_APEX_SRC" ]; then
@@ -98,9 +119,13 @@ if [ ! -f "$PORT_APEX_DIR/$VNDK_APEX" ]; then
     echo "ERROR: $VNDK_APEX missing in both PORT and BASE system_ext/apex!"
     exit 1
   fi
-else
-  echo "$VNDK_APEX already present in PORT system_ext/apex."
 fi
+for old_v in 31 32 33; do
+  if [ -f "$PORT_APEX_DIR/com.android.vndk.v${old_v}.apex" ]; then
+    echo "Removing unused com.android.vndk.v${old_v}.apex..."
+    sudo rm -f "$PORT_APEX_DIR/com.android.vndk.v${old_v}.apex"
+  fi
+done
 
 echo "=== 5. Ensure SELinux ${VNDK_VERSION:-30}.0 CIL mappings ==="
 ensure_selinux_map() {
@@ -124,14 +149,14 @@ ensure_selinux_map() {
   done
 }
 
-ensure_selinux_map "system"   "$STAGE_ROOT/system/system/etc/selinux/mapping"   "$WORK_DIR/base/rootfs/system/system/etc/selinux/mapping"
-ensure_selinux_map "system_ext"   "$STAGE_ROOT/system_ext/etc/selinux/mapping"   "$WORK_DIR/base/rootfs/system_ext/etc/selinux/mapping"
-ensure_selinux_map "product"   "$STAGE_ROOT/product/etc/selinux/mapping"   "$WORK_DIR/base/rootfs/product/etc/selinux/mapping"
+ensure_selinux_map "system"   "$TARGET_ROOT/system/system/etc/selinux/mapping"   "$WORK_DIR/base/rootfs/system/system/etc/selinux/mapping"
+ensure_selinux_map "system_ext"   "$TARGET_ROOT/system_ext/etc/selinux/mapping"   "$WORK_DIR/base/rootfs/system_ext/etc/selinux/mapping"
+ensure_selinux_map "product"   "$TARGET_ROOT/product/etc/selinux/mapping"   "$WORK_DIR/base/rootfs/product/etc/selinux/mapping"
 
 echo "=== 6. Check VINTF compatibility matrix ==="
-if [ -f "$WORK_DIR/base/rootfs/system/system/etc/vintf/compatibility_matrix.device.xml" ] &&    [ ! -f "$STAGE_ROOT/system/system/etc/vintf/compatibility_matrix.device.xml" ]; then
+if [ -f "$WORK_DIR/base/rootfs/system/system/etc/vintf/compatibility_matrix.device.xml" ] &&    [ ! -f "$TARGET_ROOT/system/system/etc/vintf/compatibility_matrix.device.xml" ]; then
   echo "Copying compatibility_matrix.device.xml from BASE system..."
-  sudo cp -a --preserve=all     "$WORK_DIR/base/rootfs/system/system/etc/vintf/compatibility_matrix.device.xml"     "$STAGE_ROOT/system/system/etc/vintf/compatibility_matrix.device.xml"
+  sudo cp -a --preserve=all     "$WORK_DIR/base/rootfs/system/system/etc/vintf/compatibility_matrix.device.xml"     "$TARGET_ROOT/system/system/etc/vintf/compatibility_matrix.device.xml"
 fi
 
 echo "=== 7. Apply 6GB debloat list ==="
@@ -140,16 +165,16 @@ if [ "${DEBLOAT_6GB:-true}" = "true" ] && [ -f "$REPO_DIR/config/debloat.list" ]
     line="${line%%#*}"
     line="$(echo "$line" | xargs)"
     [ -z "$line" ] && continue
-    if [ -e "$STAGE_ROOT/$line" ]; then
+    if [ -e "$TARGET_ROOT/$line" ]; then
       echo "Removing: $line"
-      sudo rm -rf "$STAGE_ROOT/$line"
+      sudo rm -rf "$TARGET_ROOT/$line"
     fi
   done < "$REPO_DIR/config/debloat.list"
 fi
 
 echo "=== 8. Apply gauguinpro device_features, displayconfig & custom.prop ==="
 if ls "$REPO_DIR/overlays/device_features/"*.xml >/dev/null 2>&1; then
-  FEAT_DIR="$STAGE_ROOT/product/etc/device_features"
+  FEAT_DIR="$TARGET_ROOT/product/etc/device_features"
   sudo mkdir -p "$FEAT_DIR"
   sudo rm -f "$FEAT_DIR/vermeer.xml"
   sudo cp -f "$REPO_DIR/overlays/device_features/"*.xml "$FEAT_DIR/"
@@ -157,17 +182,20 @@ if ls "$REPO_DIR/overlays/device_features/"*.xml >/dev/null 2>&1; then
 fi
 
 if ls "$REPO_DIR/overlays/displayconfig/"*.xml >/dev/null 2>&1; then
-  DC_DIR="$STAGE_ROOT/product/etc/displayconfig"
+  DC_DIR="$TARGET_ROOT/product/etc/displayconfig"
   sudo mkdir -p "$DC_DIR"
   sudo cp -f "$REPO_DIR/overlays/displayconfig/"*.xml "$DC_DIR/"
   sudo chmod 0644 "$DC_DIR/"*.xml
 fi
 
-if [ -f "$REPO_DIR/overlays/prop/custom.prop" ] && [ -f "$STAGE_ROOT/product/etc/build.prop" ]; then
-  {
-    echo ""
-    cat "$REPO_DIR/overlays/prop/custom.prop"
-  } | sudo tee -a "$STAGE_ROOT/product/etc/build.prop" >/dev/null
+if [ -f "$REPO_DIR/overlays/prop/custom.prop" ] && [ -f "$TARGET_ROOT/product/etc/build.prop" ]; then
+  if ! grep -q "ro.product.mod_device=gauguin" "$TARGET_ROOT/product/etc/build.prop"; then
+    {
+      echo ""
+      cat "$REPO_DIR/overlays/prop/custom.prop"
+    } | sudo tee -a "$TARGET_ROOT/product/etc/build.prop" >/dev/null
+  fi
 fi
 
-echo "Port staging completed under $STAGE_ROOT"
+echo "=== 9. Summary sizes ==="
+du -sh "$WORK_DIR/base/rootfs/vendor" "$WORK_DIR/base/rootfs/odm" "$WORK_DIR/base/rootfs/mi_ext"        "$TARGET_ROOT/system" "$TARGET_ROOT/system_ext" "$TARGET_ROOT/product" 2>/dev/null || true
