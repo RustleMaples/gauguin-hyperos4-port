@@ -49,13 +49,10 @@ def rebuild(name):
         patch(sm/'miui/drm/ThemeReceiver.smali','    .line 46\n    const-string v0, "miui.intent.action.CHECK_TIME_UP"',
               '    const-string/jumbo v0, "gauguin_allow_third_party_theme"\n    const/4 v1, 1\n    invoke-static {p1, v0, v1}, '+helper+'->getSecureInt(Landroid/content/Context;Ljava/lang/String;I)I\n    move-result v0\n    if-ne v0, v1, :stock_theme\n    return-void\n    :stock_theme\n')
     if name=='Settings':
-        dex='classes2.dex'
-        sm=tree/'smali_classes2'
-        d=sm/'com/android/settings'
-        patch(d/'BasePreferenceFragment.smali','    invoke-virtual {v0, v1}, Lcom/android/settings/MiuiSettings;->updateHeaderList(Ljava/util/List;)V',
-              '\n    invoke-static {v1}, Lcom/android/settings/GauguinPage;->header(Ljava/util/List;)V\n',True)
-        patch(d/'SettingsApplication.smali','    invoke-super {p0}, Lmiuix/autodensity/MiuixApplication;->onCreate()V',
-              '\n    invoke-static {p0}, Lcom/android/settings/GauguinPage;->start(Landroid/content/Context;)V\n',True)
+        sm=tree/'smali_classes3'
+        patch(sm/'com/android/settings/personal/OtherPersonalSettings.smali',
+              '    .line 98\n    invoke-virtual {p0}, Lcom/android/settings/SettingsPreferenceFragment;->hasRecommendLayout()Z',
+              '    invoke-virtual {p0}, Landroidx/preference/PreferenceFragmentCompat;->getPreferenceScreen()Landroidx/preference/PreferenceScreen;\n    move-result-object v0\n    invoke-static {v0}, Lcom/android/settings/GauguinPage;->attach(Landroidx/preference/PreferenceScreen;)V\n')
     with tempfile.TemporaryDirectory(dir='.') as tmp:
         work=Path(tmp)
         shutil.copy(tree/'apktool.yml',work)

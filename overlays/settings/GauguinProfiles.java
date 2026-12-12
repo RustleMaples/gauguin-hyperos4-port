@@ -26,22 +26,52 @@ public final class GauguinProfiles {
     public static synchronized void init(Context app) {
         if(observer!=null)return;
         Handler h=new Handler(Looper.getMainLooper());
+        ContentResolver cr=app.getContentResolver();
         observer=new android.database.ContentObserver(h){
             public void onChange(boolean self){
                 try {
-                    ContentResolver cr=app.getContentResolver();
-                    if(Settings.Secure.getInt(cr,KEY,0)!=1){
-                        if(active!=null){active.close();active=null;}
-                        return;
+                    if(active!=null){active.close();active=null;}
+                    String state="已关闭";
+                    if(Settings.Secure.getInt(cr,KEY,0)==1){
+                        JSONArray config=new JSONArray(Settings.Secure.getString(cr,RULES)==null?"[]":Settings.Secure.getString(cr,RULES));
+                        List<JSONObject> list=new ArrayList<>();
+                        for(int i=0;i<Math.min(64,config.length());i++){
+                            JSONObject rule=new JSONObject(config.getString(i));
+                            if(rule.getBoolean("enabled"))list.add(rule);
+                        }
+                        state="待机 · 暂无已启用规则";
+                        if(!list.isEmpty()){
+                            active=new Engine(app,list);
+                            StringBuilder names=new StringBuilder("运行中 · "+list.size()+" 条");
+                            for(JSONObject r:list)names.append("\n• ").append(r.optString("name"));
+                            state=names.toString();
+                        }
                     }
-                    if(active==null)active=new Engine(app);
-                    active.reload();
-                }catch(Throwable t){android.util.Log.e("Gauguin","reload",t);}
+                    Settings.Secure.putString(cr,"gauguin_status",state);
+                }catch(Throwable t){android.util.Log.e("Gauguin","reload",t);
+                    try{Settings.Secure.putString(cr,"gauguin_status","启动失败，请检查配置");}catch(Throwable ignored){}
+                }
             }
         };
         app.getContentResolver().registerContentObserver(Settings.Secure.getUriFor(KEY),false,observer);
         app.getContentResolver().registerContentObserver(Settings.Secure.getUriFor(RULES),false,observer);
-        h.post(()->observer.onChange(false));
+        android.database.ContentObserver kp=new android.database.ContentObserver(h){
+            public void onChange(boolean self){
+                try{
+                    String req=Settings.Secure.getString(cr,"gauguin_kp_request");
+                    if(req!=null && req.matches("[0-3]:[0-9]+"))mode(req.substring(0,1));
+                    publishMode(app);
+                }catch(Throwable t){
+                    android.util.Log.e("Gauguin","kp",t);
+                    try{Settings.Secure.putString(cr,"gauguin_kp_actual","error");}catch(Throwable ignored){}
+                }
+            }
+        };
+        cr.registerContentObserver(Settings.Secure.getUriFor("gauguin_kp_request"),false,kp);
+        h.post(()->{observer.onChange(false);try{publishMode(app);}catch(Throwable ignored){}});
+    }
+    static void publishMode(Context c)throws IOException{
+        Settings.Secure.putString(c.getContentResolver(),"gauguin_kp_actual",read(KP));
     }
     static void msg(Context c,String s){Toast.makeText(c,s,Toast.LENGTH_SHORT).show();}
     static String read(File f) throws IOException {
@@ -69,13 +99,21 @@ public final class GauguinProfiles {
         volatile boolean running=true;
         String front="";
         boolean charging;
-        List<String> rules=Collections.emptyList();
+        final List<JSONObject> rules;
+        final boolean watch;
         final TaskStackListener listener=new TaskStackListener(){
             public void onTaskStackChanged(){queue();}
             public void onTaskMovedToFront(ActivityManager.RunningTaskInfo task){queue();}
         };
         void queue(){if(running&&!main.hasCallbacks(this))main.post(this);}
-        Engine(Context c){
+        Engine(Context c,List<JSONObject> list){
+            rules=list;
+            boolean need=false;
+            for(JSONObject r:list){
+                JSONObject cond=r.optJSONObject("condition");
+                need|="frontPkgChanged".equals(r.optString("trigger")) || (cond!=null&&cond.has("pkg"));
+            }
+            watch=need;
             app=c;
             worker.start();
             main=new Handler(worker.getLooper());
@@ -85,30 +123,19 @@ public final class GauguinProfiles {
                 f.addAction(Intent.ACTION_POWER_CONNECTED);f.addAction(Intent.ACTION_POWER_DISCONNECTED);
                 charging=c.getSystemService(BatteryManager.class).isCharging();
                 c.registerReceiver(this,f,null,main,Context.RECEIVER_NOT_EXPORTED);
-                ActivityTaskManager.getInstance().registerTaskStackListener(listener);
+                if(watch){ActivityTaskManager.getInstance().registerTaskStackListener(listener);queue();}
             }catch(Throwable t){close();throw t;}
         }
-        void reload(){main.post(()->{
-            rules=Collections.emptyList();
-            try{
-                String raw=Settings.Secure.getString(app.getContentResolver(),RULES);
-                if(raw==null||raw.length()>60000)return;
-                JSONArray a=new JSONArray(raw);
-                ArrayList<String> list=new ArrayList<>();
-                for(int i=0;i<Math.min(64,a.length());i++)list.add(a.getString(i));
-                rules=list;queue();
-            }catch(Throwable t){android.util.Log.e("Gauguin","rules",t);}
-        });}
         void close(){
             running=false;
             try{app.unregisterReceiver(this);}catch(Throwable ignored){}
-            try{ActivityTaskManager.getInstance().unregisterTaskStackListener(listener);}catch(Throwable ignored){}
+            try{if(watch)ActivityTaskManager.getInstance().unregisterTaskStackListener(listener);}catch(Throwable ignored){}
             main.removeCallbacksAndMessages(null);worker.quitSafely();
         }
         public void onReceive(Context c,Intent i){
             try{
                 switch(i.getAction()){
-                    case Intent.ACTION_SCREEN_ON:fire("screenOn");queue();break;
+                    case Intent.ACTION_SCREEN_ON:fire("screenOn");if(watch)queue();break;
                     case Intent.ACTION_SCREEN_OFF:fire("screenOff");break;
                     default:charging=Intent.ACTION_POWER_CONNECTED.equals(i.getAction());fire("batteryCharging");
                 }
@@ -125,8 +152,7 @@ public final class GauguinProfiles {
         }
         void fire(String event) {
             if(!running || !owner()) return;
-            for(Object value:rules) try {
-                JSONObject r=new JSONObject(value.toString());
+            for(JSONObject r:rules) try {
                 if(!r.getBoolean("enabled")||!event.equals(r.getString("trigger")))continue;
                 JSONObject cond=r.optJSONObject("condition");
                 if(cond!=null){
@@ -144,7 +170,7 @@ public final class GauguinProfiles {
         }
         void act(JSONObject a)throws Exception{
             if(a.has("toast"))msg(app,a.getString("toast"));
-            else if(a.has("setKprofiles"))mode(a.getString("setKprofiles"));
+            else if(a.has("setKprofiles")){mode(a.getString("setKprofiles"));publishMode(app);}
             else if(a.has("forceStop")){
                 String pkg=a.getString("forceStop");
                 if(!pkg.equals(app.getPackageName()) && (app.getPackageManager().getApplicationInfo(pkg,0).flags&1)==0)

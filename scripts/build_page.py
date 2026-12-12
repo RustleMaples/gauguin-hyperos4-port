@@ -13,7 +13,7 @@ public interface OnPreferenceChangeListener { boolean onPreferenceChange(Prefere
 public interface OnPreferenceClickListener { boolean onPreferenceClick(Preference p); }
 public native void setOnPreferenceChangeListener(OnPreferenceChangeListener l);
 public native void setOnPreferenceClickListener(OnPreferenceClickListener l);
-public native void setPersistent(boolean b);
+public native Context getContext(); public native void setFragment(String s); public native void setPersistent(boolean b);
 public native void setTitle(CharSequence s);
 public native void setSummary(CharSequence s);
 public native void setKey(String s);
@@ -22,7 +22,7 @@ public native void setKey(String s);
 'androidx.preference.PreferenceManager':'public native PreferenceScreen createPreferenceScreen(Context c);',
 'miuix.preference.PreferenceFragment':"""
 public native Context getContext();
-public native PreferenceManager getPreferenceManager();
+public void onResume(){} public void onPause(){} public native PreferenceManager getPreferenceManager();
 public native void setPreferenceScreen(PreferenceScreen p);
 """,
 'miuix.preference.CheckBoxPreference extends Preference':'public CheckBoxPreference(Context c){} public native void setChecked(boolean v);',

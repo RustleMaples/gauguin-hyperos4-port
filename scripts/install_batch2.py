@@ -15,7 +15,7 @@ def check(b):
 
 def assemble(name,target):
     settings=name=='Settings'
-    dex='classes2.dex' if settings else 'classes.dex'
+    dex='classes3.dex' if settings else 'classes.dex'
     src=Path(target.name)
     out=Path('Settings-unsigned.apk' if settings else name+'-patched.jar')
     change=Path(name+'.dex').read_bytes()
@@ -56,7 +56,7 @@ for name,path in paths.items():
     target=root/path
     out=assemble(name,target)
     if name!='Settings':
-        allowed=[Path(target.name),out,Path('pre-engine')/out]
+        allowed=[Path(target.name),out,Path('v2backup')/out,Path('pre-engine')/out]
         assert any(f.exists() and target.read_bytes()==f.read_bytes() for f in allowed),target
         outputs[target]=out
 backup=Path('batch2-cache-backup')
