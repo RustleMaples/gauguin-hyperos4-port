@@ -3,9 +3,8 @@ ro.sf.lcd_density=440
 ro.product.mod_device=gauguin
 persist.sys.miui_optimization=true
 
-# Reduce heavy real-time blur overhead on Adreno 619 + 6GB RAM
-persist.sys.background_blur_supported=false
-ro.surface_flinger.supports_background_blur=0
+# Enable SurfaceFlinger background blur capability (zero cost when global Advanced Textures is off)
+ro.surface_flinger.supports_background_blur=1
 
 # Disable ramdump & AI preload for 6GB RAM efficiency
 persist.vendor.ssr.enable_ramdumps=0
