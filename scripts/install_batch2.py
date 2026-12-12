@@ -34,6 +34,12 @@ def assemble(name,target):
         for n in z.namelist():
             if settings and re.fullmatch(r'META-INF/[^/]+\.(RSA|DSA|EC|SF|MF)',n,re.I):continue
             add(n,change if n==dex else z.read(n),z.getinfo(n).compress_type)
+        if name=='miui-services':
+            profiles=Path('profiles.dex').read_bytes()
+            assert b'Lcom/android/server/GauguinProfiles;' in check(profiles)[0]
+            assert b'Lcom/android/server/GauguinProfiles;' in change
+            assert 'classes3.dex' not in z.namelist()
+            add('classes3.dex',profiles,0)
         if settings:
             page=Path('page.dex').read_bytes()
             assert b'Lcom/android/settings/GauguinPage;' in check(page)[0]
@@ -50,7 +56,8 @@ for name,path in paths.items():
     target=root/path
     out=assemble(name,target)
     if name!='Settings':
-        assert target.read_bytes() in (Path(target.name).read_bytes(),out.read_bytes()),target
+        allowed=[Path(target.name),out,Path('pre-engine')/out]
+        assert any(f.exists() and target.read_bytes()==f.read_bytes() for f in allowed),target
         outputs[target]=out
 backup=Path('batch2-cache-backup')
 for target,out in outputs.items():

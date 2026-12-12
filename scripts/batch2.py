@@ -39,6 +39,9 @@ def rebuild(name):
         patch(sm/'android/app/ActivityThread.smali', '    .line 8981\n    move-object/from16 v1, p0',
               '    move-object/from16 v0, p1\n    iget-object v0, v0, Landroid/app/ActivityThread$AppBindData;->appInfo:Landroid/content/pm/ApplicationInfo;\n    invoke-static {v0}, '+helper+'->onBindApplication(Landroid/content/pm/ApplicationInfo;)V\n\n')
     if name=='miui-services':
+        patch(sm/'com/android/server/am/ProcessManagerService.smali',
+              '    .line 262\n    const-class v0, Lcom/miui/app/PerfShielderServiceInternal;',
+              '    :try_gauguin\n    iget-object v0, p0, Lcom/android/server/am/ProcessManagerService;->mContext:Landroid/content/Context;\n    invoke-static {v0}, Lcom/android/server/GauguinProfiles;->init(Landroid/content/Context;)V\n    :end_gauguin\n    .catch Ljava/lang/Throwable; {:try_gauguin .. :end_gauguin} :skip_gauguin\n    :skip_gauguin\n')
         p=sm/'com/android/server/am/PreloadAppControllerImpl.smali'
         patch(p,'    .line 155\n    .local v2, "config":Lmiui/process/LifecycleConfig;\n    sget-boolean v3, Lcom/android/server/am/PreloadAppControllerImpl;->ENABLE:Z',
               '\n    if-eqz v3, :gauguin_disabled\n    const-string/jumbo v3, "gauguin_ban_preload"\n    const/4 v4, 1\n    invoke-static {v3, v4}, '+helper+'->getSecureIntNoCtx(Ljava/lang/String;I)I\n    move-result v3\n    xor-int/lit8 v3, v3, 1\n    :gauguin_disabled\n',True)

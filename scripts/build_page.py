@@ -6,6 +6,8 @@ sdk = Path(os.environ.get('ANDROID_HOME','/mnt/c/Users/13722/AppData/Local/Andro
 android = sdk/'platforms/android-35/android.jar'
 source = Path(__file__).resolve().parents[1]/'overlays/settings/GauguinPage.java'
 api = {
+'android.app.TaskStackListener':'',
+'android.app.ActivityTaskManager':'public static native ActivityTaskManager getInstance(); public native void registerTaskStackListener(TaskStackListener t); public native void unregisterTaskStackListener(TaskStackListener t);',
 'androidx.preference.Preference': """
 public interface OnPreferenceChangeListener { boolean onPreferenceChange(Preference p,Object v); }
 public interface OnPreferenceClickListener { boolean onPreferenceClick(Preference p); }
@@ -42,6 +44,8 @@ with tempfile.TemporaryDirectory() as tmp:
     for spec, body in api.items():
         pkg,cls=spec.rsplit('.',1)
         (d/(cls.split()[0]+'.java')).write_text(f'package {pkg}; import android.content.Context; import androidx.preference.*; public class {cls} {{ {body} }}')
-    subprocess.run(['javac','--release','8','-cp',android,'-d',d,*d.glob('*.java'),source],check=True)
+    subprocess.run(['javac','--release','8','-cp',android,'-d',d,*d.glob('*.java'),source,source.with_name('GauguinProfiles.java')],check=True)
     subprocess.run(['java','-cp',sdk/'build-tools/36.0.0/lib/d8.jar','com.android.tools.r8.D8','--lib',android,'--min-api','35','--output',d,*sorted((d/'com/android/settings').glob('*.class'))],check=True)
     Path('page.dex').write_bytes((d/'classes.dex').read_bytes())
+    subprocess.run(['java','-cp',sdk/'build-tools/36.0.0/lib/d8.jar','com.android.tools.r8.D8','--lib',android,'--min-api','35','--output',d,*sorted((d/'com/android/server').glob('*.class'))],check=True)
+    Path('profiles.dex').write_bytes((d/'classes.dex').read_bytes())

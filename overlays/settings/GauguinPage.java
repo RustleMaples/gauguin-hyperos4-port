@@ -107,7 +107,7 @@ public final class GauguinPage extends PreferenceFragment {
                 add(check,name);
                 check.setChecked(j.getBoolean("enabled"));
                 check.setOnPreferenceChangeListener((p,v)->{
-                    try {store(c).edit().putString(id,j.put("enabled",v).toString()).apply();return true;}
+                    try {store(c).edit().putString(id,j.put("enabled",v).toString()).apply();start(c);return true;}
                     catch(Exception ex){return false;}
                 });
                 row("编辑 "+name,j.getString("trigger"),id,raw);
@@ -144,103 +144,23 @@ public final class GauguinPage extends PreferenceFragment {
                             throw new JSONException("不支持的动作");
                     }
                     store(c).edit().putString(id==null?UUID.randomUUID().toString():id,j.toString()).apply();
-                    dlg.dismiss();onCreatePreferences(null,null);
+                    start(c);dlg.dismiss();onCreatePreferences(null,null);
                 } catch(Exception e){input.setError(e.getMessage());}
             });
             return true;
         });
     }
     static SharedPreferences store(Context c){return c.getSharedPreferences("gauguin_rules",0);}
-    static Engine active;
-    public static void start(Context context) {
+    public static void start(Context c) {
+        if(!"com.android.settings".equals(Application.getProcessName()))return;
         try {
-            if(!context.getPackageName().equals(Application.getProcessName())) return;
-            Context app=context.getApplicationContext();
-            if(active!=null) {active.close();active=null;}
-            if(enabled(app,ENGINE)) active=new Engine(app);
-        } catch(Exception e){android.util.Log.e("Gauguin","情景引擎启动失败",e);}
-    }
-    static class Engine extends BroadcastReceiver implements Runnable {
-        final Handler main=new Handler(Looper.getMainLooper());
-        final Context app;
-        String front="";
-        boolean charging;
-        Engine(Context c) {
-            app=c;
-            IntentFilter f=new IntentFilter();
-            f.addAction(Intent.ACTION_SCREEN_ON);f.addAction(Intent.ACTION_SCREEN_OFF);
-            f.addAction(Intent.ACTION_POWER_CONNECTED);f.addAction(Intent.ACTION_POWER_DISCONNECTED);
-            charging=c.getSystemService(BatteryManager.class).isCharging();
-            c.registerReceiver(this,f,Context.RECEIVER_NOT_EXPORTED);
-            main.post(this);
-        }
-        void close(){app.unregisterReceiver(this);main.removeCallbacksAndMessages(null);}
-        public void onReceive(Context c,Intent i){
-            switch(i.getAction()){
-                case Intent.ACTION_SCREEN_ON: fire("screenOn");main.post(this);break;
-                case Intent.ACTION_SCREEN_OFF: main.removeCallbacks(this);fire("screenOff");break;
-                default: charging=Intent.ACTION_POWER_CONNECTED.equals(i.getAction());fire("batteryCharging");
+            JSONArray rules=new JSONArray();
+            for(Object v:store(c).getAll().values()){
+                JSONObject j=new JSONObject(v.toString());
+                if(j.getBoolean("enabled"))rules.put(v.toString());
             }
-        }
-        public void run(){
-            main.removeCallbacks(this);
-            if(!app.getSystemService(PowerManager.class).isInteractive()) return;
-            try {
-                List<ActivityManager.RunningTaskInfo> tasks=app.getSystemService(ActivityManager.class).getRunningTasks(1);
-                if(!tasks.isEmpty() && tasks.get(0).topActivity!=null){
-                    String pkg=tasks.get(0).topActivity.getPackageName();
-                    if(!pkg.equals(front)){front=pkg;fire("frontPkgChanged");}
-                }
-            }catch(Exception e){android.util.Log.w("Gauguin","前台查询失败",e);}
-            main.postDelayed(this,2000);
-        }
-        void fire(String event) {
-            for(Object value:store(app).getAll().values()) try {
-                JSONObject r=new JSONObject(value.toString());
-                if(!r.getBoolean("enabled")||!event.equals(r.getString("trigger")))continue;
-                JSONObject cond=r.optJSONObject("condition");
-                if(cond!=null){
-                    boolean match=true;
-                    for(Iterator<String> keys=cond.keys();keys.hasNext();){
-                        String k=keys.next();
-                        match &= "pkg".equals(k)?front.equals(cond.getString(k)):
-                            "charging".equals(k)&&charging==cond.getBoolean(k);
-                    }
-                    if(!match)continue;
-                }
-                JSONArray a=r.getJSONArray("actions");
-                for(int i=0;i<a.length();i++) act(a.getJSONObject(i));
-            }catch(Exception e){android.util.Log.e("Gauguin","规则执行失败",e);}
-        }
-        void act(JSONObject a)throws Exception{
-            if(a.has("toast"))msg(app,a.getString("toast"));
-            else if(a.has("setKprofiles"))mode(a.getString("setKprofiles"));
-            else if(a.has("forceStop")){
-                String pkg=a.getString("forceStop");
-                if(!pkg.equals(app.getPackageName()) && (app.getPackageManager().getApplicationInfo(pkg,0).flags&1)==0)
-                    ActivityManager.class.getMethod("forceStopPackage",String.class).invoke(app.getSystemService(ActivityManager.class),pkg);
-            }else if(a.has("putSetting")){
-                JSONArray v=a.getJSONArray("putSetting");
-                String ns=v.getString(0),k=v.getString(1),s=v.getString(2);
-                if("secure".equals(ns)&&k.matches("gauguin_(ban_preload|allow_third_party_theme|douyin_lowend_spoof)")&&s.matches("[01]"))
-                    Settings.Secure.putString(app.getContentResolver(),k,s);
-                else if("system".equals(ns)&&k.matches("screen_brightness|screen_off_timeout|accelerometer_rotation"))
-                    Settings.System.putString(app.getContentResolver(),k,s);
-                else throw new IllegalArgumentException(k);
-            }else if(a.has("setProp")){
-                JSONArray v=a.getJSONArray("setProp");
-                if(!v.getString(0).startsWith("persist.gauguin."))throw new IllegalArgumentException();
-                Class.forName("android.os.SystemProperties").getMethod("set",String.class,String.class)
-                    .invoke(null,v.getString(0),v.getString(1));
-            }else if(a.has("shell")){
-                String cmd=a.getString("shell");
-                if(!cmd.matches("uptime|date|uname -r")) throw new IllegalArgumentException("只允许只读诊断命令");
-                new Thread(()->{
-                    try(BufferedReader in=new BufferedReader(new InputStreamReader(Runtime.getRuntime().exec(cmd).getInputStream()))){
-                        String line=in.readLine();main.post(()->msg(app,line));
-                    }catch(Exception e){android.util.Log.e("Gauguin","诊断失败",e);}
-                }).start();
-            }
-        }
+            if(rules.length()>64||rules.toString().length()>60000)throw new IllegalArgumentException("Rule limit");
+            Settings.Secure.putString(c.getContentResolver(),"gauguin_profile_config",rules.toString());
+        }catch(Exception e){android.util.Log.e("Gauguin","publish",e);}
     }
 }
