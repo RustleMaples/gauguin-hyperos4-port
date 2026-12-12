@@ -1,9 +1,10 @@
 # Gauguin HyperOS 4 (`vermeer` → `gauguin`) Porting Handover
 
 > **Rule**: Update this file before every `git push` so PC and Tablet Agents stay 100% synced.
-> **Last Updated**: 2026-12-12 22:26 (+08:00)
+> **Last Updated**: 2026-12-12 22:42 (+08:00)
 
 ## 1. Current Status
+- Batch 3.1 candidate only. GAUGUIN_BT_NATIVE=1 with the verified Batch 3 services tree in BATCH2_STAGE. Factory com.android.bt app directory receives privileged scan flags. No APEX replacement. Disable gauguin_bt_layout before testing after flash approval. Verify Bluetooth grant list, discovery and audio. Rollback via Batch 3 and module.
 - Batch 3 flashed and booted. Bluetooth restored on device with standalone KernelSU module gauguin_bt_layout. Batch 3 image alone still needs this fix. Disable the module and reboot to revert. Check APK and APEX hashes again after ROM updates. Keep Batch 2.1 for rollback. Enable GAUGUIN_BATCH3=1 with BATCH2_STAGE, sign Settings separately. BluetoothExtension moved to priv-app under the existing OEM grants. QTI radio query returns HAL_VERSION_UNKNOWN if phone service is absent for com.qti.phone. Test cold boot, SIM, data, calls, Bluetooth and nearby devices. Kprofiles mode 0 disables intervention.
 - Baseline on Batch 2.1 before SystemUI speed-profile compilation. Three wake cycles, NotificationShade 273 unique frame tokens, 113 buffer stuffing flags, 2 GPU deadline flags. Repeat scripts/wake_baseline.py after reboot.
 - Previous Batch 2.1 flashed and booted. kp_mode reads 2. Engine reports idle with no rules.  Keep prior Batch 2 for rollback. Verify More settings entry, rule wizard, idle status, kp_mode label and readback on device. Settings-v21.apk signed with the existing debug key. To integrate the signed build run stage_kprofiles.py with rootfs and signed APK paths from the stage directory.
@@ -55,3 +56,4 @@
 | 2026-12-12 21:35 | Batch 3 flash | 9 writes OK, boot complete, SIM 1 loaded, LTE. No QTI crash observed. Xiaomi extension grant verified. Android Bluetooth process crashed on enable, restored OFF. Wake trace 477 Shade frames, 112 buffer stuffing, 2 GPU deadline. SystemUI verify. |
 | 2026-12-12 22:08 | Bluetooth audit | Both base and donor bt APEX contain app/Bluetooth, same APK signer. Shared UID 1002. Role present, 22 requested allowlisted permissions lack explicit grants including MANAGE_USERS. Run scripts/check_bluetooth.py 639a0846. No new deployment. |
 | 2026-12-12 22:26 | Bluetooth restored | Stock signed Bluetooth.apk mounted as priv-app at boot. OFF/ON passed, ON after full reboot, 0 missing listed grants and 0 crashes. Discovery started. No pairing or audio test. |
+| 2026-12-12 22:42 | Native BT candidate | 110 chunks, 6152441856 logical bytes. Full system readback OK. SHA256 198fee7dd930b7831f5c31b49d80769a10115e8c4351c7352c0ad284fc8c0e85. ART device only, SystemUI speed-profile and Home Lite speed. |

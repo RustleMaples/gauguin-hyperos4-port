@@ -299,5 +299,14 @@ if [[ -n "${BATCH2_STAGE:-}" ]]; then
     )
 fi
 
+if [[ "${GAUGUIN_BT_NATIVE:-0}" == 1 ]]; then
+    (
+        scripts=$(realpath "$REPO_DIR/scripts")
+        root=$(realpath "$TARGET_ROOT")
+        cd "${BATCH2_STAGE:?Set the verified Batch 3 stage directory}"
+        python3 -B "$scripts/bt_native.py" "$root"
+    )
+fi
+
 echo "=== 9. Summary sizes ==="
 du -sh "$WORK_DIR/base/rootfs/vendor" "$WORK_DIR/base/rootfs/odm" "$WORK_DIR/base/rootfs/mi_ext"        "$TARGET_ROOT/system" "$TARGET_ROOT/system_ext" "$TARGET_ROOT/product" 2>/dev/null || true
