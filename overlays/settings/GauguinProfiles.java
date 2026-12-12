@@ -98,7 +98,17 @@ public final class GauguinProfiles {
         final Handler main;
         volatile boolean running=true;
         String front="", previous="";
-        boolean charging;
+        boolean charging,wifi;
+        final Map<JSONObject,Runnable> pending=new HashMap<>();
+        void record(JSONObject r,String result){
+            try{
+                ContentResolver cr=app.getContentResolver();
+                String key="gauguin_history",old=Settings.Secure.getString(cr,key);
+                String line=new java.text.SimpleDateFormat("HH:mm:ss",Locale.ROOT).format(new Date())+" "+r.optString("name")+" · "+result;
+                if(old!=null)line+="\n"+old;
+                Settings.Secure.putString(cr,key,line.substring(0,Math.min(line.length(),800)));
+            }catch(Throwable ignored){}
+        }
         final List<JSONObject> rules;
         final boolean watch;
         final TaskStackListener listener=new TaskStackListener(){
@@ -121,12 +131,17 @@ public final class GauguinProfiles {
                 IntentFilter f=new IntentFilter();
                 Set<String> events=new HashSet<>();
                 for(JSONObject rule:list)events.add(rule.optString("trigger"));
-                if(events.contains("screenOn"))f.addAction(Intent.ACTION_SCREEN_ON);
-                if(events.contains("screenOff"))f.addAction(Intent.ACTION_SCREEN_OFF);
+                if(events.contains("screenOn")||events.contains("screenOff"))f.addAction(Intent.ACTION_SCREEN_ON);
+                if(events.contains("screenOn")||events.contains("screenOff"))f.addAction(Intent.ACTION_SCREEN_OFF);
                 if(events.contains("batteryCharging") || list.stream().anyMatch(r ->
                         r.optJSONObject("condition")!=null && r.optJSONObject("condition").has("charging"))){
                 f.addAction(Intent.ACTION_POWER_CONNECTED);f.addAction(Intent.ACTION_POWER_DISCONNECTED);
                 charging=c.getSystemService(BatteryManager.class).isCharging();
+                }
+                if(events.contains("wifiChanged")||list.stream().anyMatch(r->r.optJSONObject("condition")!=null&&r.optJSONObject("condition").has("wifi"))){
+                    f.addAction("android.net.wifi.STATE_CHANGE");
+                    android.net.NetworkInfo n=c.getSystemService(android.net.ConnectivityManager.class).getNetworkInfo(1);
+                    wifi=n!=null&&n.isConnected();
                 }
                 if(f.countActions()>0)c.registerReceiver(this,f,null,main,Context.RECEIVER_NOT_EXPORTED);
                 if(watch){ActivityTaskManager.getInstance().registerTaskStackListener(listener);queue();}
@@ -141,6 +156,11 @@ public final class GauguinProfiles {
         public void onReceive(Context c,Intent i){
             try{
                 switch(i.getAction()){
+                    case "android.net.wifi.STATE_CHANGE":
+                        android.net.NetworkInfo n=i.getParcelableExtra("networkInfo");
+                        if(n!=null && (n.isConnected()||n.getState()==android.net.NetworkInfo.State.DISCONNECTED)
+                                && wifi!=n.isConnected()){wifi=n.isConnected();fire("wifiChanged");}
+                        break;
                     case Intent.ACTION_SCREEN_ON:fire("screenOn");if(watch)queue();break;
                     case Intent.ACTION_SCREEN_OFF:fire("screenOff");break;
                     default:charging=Intent.ACTION_POWER_CONNECTED.equals(i.getAction());fire("batteryCharging");
@@ -159,21 +179,45 @@ public final class GauguinProfiles {
         void fire(String event) {
             if(!running || !owner()) return;
             for(JSONObject r:rules) try {
-                if(!r.getBoolean("enabled")||!event.equals(r.getString("trigger")))continue;
-                JSONObject cond=r.optJSONObject("condition");
-                if(cond!=null){
-                    boolean match=true;
-                    for(Iterator<String> keys=cond.keys();keys.hasNext();){
-                        String k=keys.next();
-                        match &= "pkg".equals(k)?front.equals(cond.getString(k)):
-                            "from".equals(k)?"frontPkgChanged".equals(event)&&previous.equals(cond.getString(k)):
-                            "charging".equals(k)&&charging==cond.getBoolean(k);
-                    }
-                    if(!match)continue;
+                String trigger=r.getString("trigger");
+                if(!trigger.equals(event) && !(trigger.startsWith("screen")&&event.startsWith("screen")))continue;
+                Runnable last=pending.remove(r);
+                if(last!=null)main.removeCallbacks(last);
+                if(!trigger.equals(event)||!r.getBoolean("enabled")||!matches(r))continue;
+                Runnable job=()->{
+                    pending.remove(r);
+                    try{
+                        if(!running||!owner()||!matches(r))return;
+                        JSONArray a=r.getJSONArray("actions");
+                        for(int i=0;i<Math.min(16,a.length());i++)act(a.getJSONObject(i));
+                        if(!a.getJSONObject(0).has("adaptive"))record(r,"已调度");
+                    }catch(Throwable e){record(r,e.getClass().getSimpleName());}
+                };
+                int delay=r.optInt("delayMs",0);
+                if(delay>0){pending.put(r,job);main.postDelayed(job,Math.min(3600000,delay));}
+                else job.run();
+            }catch(Throwable e){record(r,e.getClass().getSimpleName());}
+        }
+        boolean matches(JSONObject r)throws Exception{
+            JSONObject cond=r.optJSONObject("condition");
+            if(cond==null)return true;
+            for(Iterator<String> keys=cond.keys();keys.hasNext();){
+                String k=keys.next();
+                switch(k){
+                    case "pkg":if(!front.equals(cond.getString(k)))return false;break;
+                    case "from":if(!previous.equals(cond.getString(k)))return false;break;
+                    case "charging":if(charging!=cond.getBoolean(k))return false;break;
+                    case "wifi":if(wifi!=cond.getBoolean(k))return false;break;
+                    case "minBattery":
+                        int level=app.getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+                        if(level<cond.getInt(k))return false;break;
+                    case "maxTemp":
+                        Intent i=app.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                        if(i==null||i.getIntExtra("temperature",9999)>cond.getDouble(k)*10)return false;break;
+                    default:return false;
                 }
-                JSONArray a=r.getJSONArray("actions");
-                for(int i=0;i<Math.min(16,a.length());i++) act(a.getJSONObject(i));
-            }catch(Throwable e){android.util.Log.e("Gauguin","规则执行失败",e);}
+            }
+            return true;
         }
         void trim(String pkg){
             if(!running || !owner() || pkg.equals(front))return;
@@ -194,6 +238,21 @@ public final class GauguinProfiles {
         }
         void act(JSONObject a)throws Exception{
             if(a.has("toast"))msg(app,a.getString("toast"));
+            else if(a.has("adaptive")){
+                PowerManager pm=app.getSystemService(PowerManager.class);
+                int policy=a.getInt("adaptive");
+                int level=app.getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+                int target=2;
+                if(!pm.isInteractive()||level<15||pm.isPowerSaveMode()||policy==1)target=1;
+                else if(pm.getCurrentThermalStatus()<PowerManager.THERMAL_STATUS_MODERATE){
+                    if(policy==3 && ("com.miui.home".equals(front)||"com.android.systemui".equals(front)))target=3;
+                    if(policy==4 && !front.isEmpty())try{
+                        if(app.getPackageManager().getApplicationInfo(front,0).category==0)target=3;
+                    }catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
+                }
+                String v=String.valueOf(target);
+                if(!read(KP).equals(v)){mode(v);publishMode(app);}
+            }
             else if(a.has("setKprofiles")){mode(a.getString("setKprofiles"));publishMode(app);}
             else if(a.has("trimCachedChildren")){
                 JSONArray params=a.getJSONArray("trimCachedChildren");
@@ -225,7 +284,7 @@ public final class GauguinProfiles {
                         String line=in.readLine();main.post(()->msg(app,line));
                     }catch(Throwable e){android.util.Log.e("Gauguin","诊断失败",e);}
                 }).start();
-            }
+            }else throw new IllegalArgumentException("未知动作");
         }
     }
 }

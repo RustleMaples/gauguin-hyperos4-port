@@ -278,6 +278,11 @@ patch_xml(
 )
 PY
 
+if [[ "${GAUGUIN_BATCH4:-0}" == 1 ]]; then
+    sudo python3 "$REPO_DIR/scripts/stage_atfwd.py" "$WORK_DIR/base/rootfs/vendor"
+    if [[ -d "$STAGE_ROOT/vendor" ]]; then sudo python3 "$REPO_DIR/scripts/stage_atfwd.py" "$STAGE_ROOT/vendor"; fi
+fi
+
 if [[ -n "${CLOCK_GLASS_STAGE:-}" ]]; then
     bash "$REPO_DIR/scripts/stage_clock.sh" "$TARGET_ROOT" "$CLOCK_GLASS_STAGE"
 fi

@@ -118,6 +118,51 @@ public final class GauguinPage extends PreferenceFragment {
         add(status,"活跃规则");
         refresh();
         row("新建规则","选择触发条件和动作，或编辑 JSON",null,SAMPLE);
+        TextPreference history=new TextPreference(c);
+        add(history,"执行记录");
+        history.setOnPreferenceClickListener(pref->{
+            String h=Settings.Secure.getString(c.getContentResolver(),"gauguin_history");
+            new AlertDialog.Builder(c).setTitle("最近调度记录").setMessage(h==null?"暂无记录":h).setPositiveButton("关闭",null).show();
+            return true;
+        });
+        TextPreference policy=new TextPreference(c);
+        add(policy,"自动调度（实验）");
+        String[] modes={"手动","省电","均衡","流畅","游戏"};
+        policy.setSummary(modes[Math.max(0,Math.min(4,Settings.Secure.getInt(c.getContentResolver(),"gauguin_auto",0)))]+" · 需开启情景引擎");
+        policy.setOnPreferenceClickListener(pref->{
+            new AlertDialog.Builder(c).setTitle("低电量或熄屏时自动省电").setItems(modes,(dlg,i)->{
+                Settings.Secure.putInt(c.getContentResolver(),"gauguin_auto",i);
+                if(i==0)Settings.Secure.putString(c.getContentResolver(),"gauguin_kp_request","2:"+SystemClock.elapsedRealtime());
+                start(c);policy.setSummary(modes[i]+" · 需开启情景引擎");
+            }).show();return true;
+        });
+        TextPreference share=new TextPreference(c);
+        add(share,"导入或导出规则包");
+        share.setSummary("使用剪贴板传递 JSON 数组，导入后默认停用");
+        share.setOnPreferenceClickListener(pref->{
+            new AlertDialog.Builder(c).setItems(new String[]{"复制全部规则","从剪贴板导入"},(dlg,i)->{
+                try{
+                    ClipboardManager cb=c.getSystemService(ClipboardManager.class);
+                    if(i==0){
+                        JSONArray all=new JSONArray();
+                        for(Object v:store(c).getAll().values())all.put(new JSONObject(v.toString()));
+                        cb.setPrimaryClip(ClipData.newPlainText("Gauguin",all.toString(2)));
+                    }else{
+                        String text=cb.getPrimaryClip().getItemAt(0).getText().toString();
+                        if(text.length()>60000)throw new JSONException("超过 60 KB");
+                        JSONArray all=new JSONArray(text);
+                        if(all.length()+store(c).getAll().size()>60)throw new JSONException("最多 60 条");
+                        SharedPreferences.Editor edit=store(c).edit();
+                        for(int n=0;n<all.length();n++){
+                            JSONObject j=all.getJSONObject(n);
+                            j.getString("name");j.getString("trigger");j.getJSONArray("actions");
+                            edit.putString(UUID.randomUUID().toString(),j.put("enabled",false).toString());
+                        }
+                        edit.apply();onCreatePreferences(null,null);
+                    }
+                }catch(Exception e){msg(c,"请检查 JSON 规则包格式");}
+            }).show();return true;
+        });
         group("我的规则");
         for(Map.Entry<String,?> entry:store(c).getAll().entrySet()) {
             String id=entry.getKey(), raw=entry.getValue().toString();
@@ -161,8 +206,18 @@ public final class GauguinPage extends PreferenceFragment {
         LinearLayout box=new LinearLayout(c);box.setOrientation(LinearLayout.VERTICAL);box.setPadding(pad,pad,pad,pad);
         ScrollView sv=new ScrollView(c);sv.addView(box);
         EditText name=new EditText(c);name.setHint("规则名称");name.setSingleLine();box.addView(name);
-        Spinner event=choices(box,"何时触发","亮屏","熄屏","前台应用切换","接入电源","断开电源");
+        Spinner event=choices(box,"何时触发","亮屏","熄屏","前台应用切换","接入电源","断开电源","连接 Wi-Fi","断开 Wi-Fi","离开应用");
         EditText pkg=new EditText(c);pkg.setHint("限定前台包名（选填）");pkg.setSingleLine();box.addView(pkg);
+        Button picker=new Button(c);picker.setText("选择应用");box.addView(picker);
+        picker.setOnClickListener(v->{
+            android.content.pm.PackageManager pm=c.getPackageManager();
+            TreeMap<String,String> apps=new TreeMap<>();
+            for(android.content.pm.ResolveInfo ri:pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0))
+                apps.put(ri.loadLabel(pm)+" · "+ri.activityInfo.packageName,ri.activityInfo.packageName);
+            String[] labels=apps.keySet().toArray(new String[0]);
+            new AlertDialog.Builder(c).setItems(labels,(dlg,i)->pkg.setText(apps.get(labels[i]))).show();
+        });
+        EditText delay=new EditText(c);delay.setHint("延迟秒数（0 至 3600）");delay.setInputType(2);box.addView(delay);
         Spinner action=choices(box,"执行动作","显示提醒","停用调度干预","省电档","均衡档","性能档");
         EditText message=new EditText(c);message.setHint("提醒文字（留空使用规则名）");box.addView(message);
         CheckBox enable=new CheckBox(c);enable.setText("保存后启用此规则");box.addView(enable);
@@ -175,12 +230,15 @@ public final class GauguinPage extends PreferenceFragment {
                 if(n.isEmpty()&&button==-1){name.setError("请填写规则名称");return;}
                 int e=event.getSelectedItemPosition(),a=action.getSelectedItemPosition();
                 JSONObject cond=new JSONObject(),act=new JSONObject();
-                if(e>=3)cond.put("charging",e==3);
-                if(pkg.length()>0)cond.put("pkg",pkg.getText().toString().trim());
+                if(e==5||e==6)cond.put("wifi",e==5);
+                if(e==7&&pkg.length()==0){pkg.setError("请选择应用");return;}
+                if(e==3||e==4)cond.put("charging",e==3);
+                if(pkg.length()>0)cond.put(e==7?"from":"pkg",pkg.getText().toString().trim());
                 if(a==0)act.put("toast",m.isEmpty()?n:m);else act.put("setKprofiles",a-1);
                 JSONObject rule=new JSONObject().put("name",n).put("enabled",enable.isChecked())
-                    .put("condition",cond).put("trigger",new String[]{"screenOn","screenOff","frontPkgChanged","batteryCharging","batteryCharging"}[e])
+                    .put("condition",cond).put("trigger",new String[]{"screenOn","screenOff","frontPkgChanged","batteryCharging","batteryCharging","wifiChanged","wifiChanged","frontPkgChanged"}[e])
                     .put("actions",new JSONArray().put(act));
+                if(delay.length()>0)rule.put("delayMs",Math.min(3600,Integer.parseInt(delay.getText().toString()))*1000);
                 dialog.dismiss();
                 if(button==-3)editor("编辑 JSON",null,rule.toString());
                 else{store(c).edit().putString(UUID.randomUUID().toString(),rule.toString()).apply();start(c);onCreatePreferences(null,null);}
@@ -205,7 +263,7 @@ public final class GauguinPage extends PreferenceFragment {
                 try {
                     JSONObject j=new JSONObject(input.getText().toString());
                     if(j.getString("name").trim().isEmpty())throw new JSONException("请填写名称"); j.getBoolean("enabled");
-                    if(!j.getString("trigger").matches("screenOn|screenOff|frontPkgChanged|batteryCharging"))
+                    if(!j.getString("trigger").matches("screenOn|screenOff|frontPkgChanged|wifiChanged|batteryCharging"))
                         throw new JSONException("不支持的触发器");
                     JSONArray actions=j.getJSONArray("actions");
                     if(actions.length()<1||actions.length()>16)throw new JSONException("请指定 1 至 16 个动作");
@@ -224,6 +282,10 @@ public final class GauguinPage extends PreferenceFragment {
         if(!"com.android.settings".equals(Application.getProcessName()))return;
         try {
             JSONArray rules=new JSONArray();
+            int auto=Settings.Secure.getInt(c.getContentResolver(),"gauguin_auto",0);
+            if(auto>=1&&auto<=4)for(String event:new String[]{"frontPkgChanged","screenOn","screenOff","batteryCharging"})
+                rules.put(new JSONObject().put("name","自动调度 · "+event).put("enabled",true).put("trigger",event)
+                    .put("actions",new JSONArray().put(new JSONObject().put("adaptive",auto))).toString());
             for(Object v:store(c).getAll().values()){
                 JSONObject j=new JSONObject(v.toString());
                 if(j.getBoolean("enabled"))rules.put(v.toString());

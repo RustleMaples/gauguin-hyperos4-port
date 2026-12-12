@@ -64,3 +64,13 @@
 Flashed all nine sparse pieces of super-k70-OS4.0.2.0-gauguin-batch3.2.img. SHA256 d9ae9666a3a1dcfd28b1e1a88d713cc35183aca14a914cd3f483e221b4819da7. Used Batch 3.1 base with system_ext.img built with lz4hc,9 and scripts/replace_bt_system.py. Verified full partition readback in output image. Boot completed, LTE loaded, Bluetooth ON from app/ with layout module disabled and zero missing listed grants. Pairing and audio untested. Two early init child SIGABRT entries remain unexplained.
 
 Native profiles support condition.from and trimCachedChildren [package, delayMs], coalesce foreground callbacks by 100 ms and filter broadcasts. Private backup and conversions stay local. Two rules loaded via both Settings DE preferences and secure gauguin_profile_config. No observed process eviction test. Home Lite speed and SystemUI speed-profile requested successfully on device. Aether remains disabled. No kernel changes.
+
+## Batch 4 · 2026-12-12
+
+Flashed and booted. SHA256 7be502ca1102fe6d638ba67ea04c3ce28d968cfa099706f904bb7696ea95d051. Use GAUGUIN_BATCH4=1 with existing Batch 3 flags. Rebuild vendor and system_ext with lz4hc,9. Pass Batch 3.2 base, vendor.img, system_ext.img and new output to scripts/replace_bt_system.py. Verified both partition payloads and sparse image checksum.
+
+ATFWD previously exited every 5 seconds on gettid. Added only gettid to its policy. Stable PID observed after reboot, no bind mount. LTE loaded, Bluetooth on with zero missing grants. SystemUI speed-profile confirmed. Three active profiles and screen-off dispatch observed. Settings adds clipboard JSON arrays, app chooser, history and experimental KProfiles automation, default manual. Conditions minBattery (percent) and maxTemp (battery Celsius) sampled at event time. delayMs up to one hour, superseded by next matching event type. No CPU pinning or LMKD changes. Check for overlapping automation before enabling auto mode.
+
+Open items include two early init child aborts, physical peripheral tests, comparative power and frame traces, full Thanox compatibility. No lockscreen changes.
+
+NFC framework service appeared after first unlock. Camera reports eight devices, sensor service reports 39 sensors and GPS provider is present. Screen relocked before page interaction. The default launcher is com.miui.home. Compilation returned success without a visible dexopt status for this package.
