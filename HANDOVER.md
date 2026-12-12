@@ -1,12 +1,12 @@
 # Gauguin HyperOS 4 (`vermeer` → `gauguin`) Porting Handover
 
 > **Rule**: Update this file before every `git push` so PC and Tablet Agents stay 100% synced.
-> **Last Updated**: 2026-12-12 21:24 (+08:00)
+> **Last Updated**: 2026-12-12 21:35 (+08:00)
 
 ## 1. Current Status
-- Batch 3 candidate staged, awaiting flash approval. Keep Batch 2.1 for rollback. Enable GAUGUIN_BATCH3=1 with BATCH2_STAGE, sign Settings separately. BluetoothExtension moved to priv-app under the existing OEM grants. QTI radio query returns HAL_VERSION_UNKNOWN if phone service is absent for com.qti.phone. Test cold boot, SIM, data, calls, Bluetooth and nearby devices. Kprofiles mode 0 disables intervention.
+- Batch 3 flashed and booted. Bluetooth cannot turn on. AdapterService.init fails in UserManager.isGuestUser. Check com.android.bt APEX packaging and MANAGE_USERS grant. Keep Batch 2.1 for rollback. Enable GAUGUIN_BATCH3=1 with BATCH2_STAGE, sign Settings separately. BluetoothExtension moved to priv-app under the existing OEM grants. QTI radio query returns HAL_VERSION_UNKNOWN if phone service is absent for com.qti.phone. Test cold boot, SIM, data, calls, Bluetooth and nearby devices. Kprofiles mode 0 disables intervention.
 - Baseline on Batch 2.1 before SystemUI speed-profile compilation. Three wake cycles, NotificationShade 273 unique frame tokens, 113 buffer stuffing flags, 2 GPU deadline flags. Repeat scripts/wake_baseline.py after reboot.
-- Batch 2.1 flashed and booted. kp_mode reads 2. Engine reports idle with no rules.  Keep prior Batch 2 for rollback. Verify More settings entry, rule wizard, idle status, kp_mode label and readback on device. Settings-v21.apk signed with the existing debug key. To integrate the signed build run stage_kprofiles.py with rootfs and signed APK paths from the stage directory.
+- Previous Batch 2.1 flashed and booted. kp_mode reads 2. Engine reports idle with no rules.  Keep prior Batch 2 for rollback. Verify More settings entry, rule wizard, idle status, kp_mode label and readback on device. Settings-v21.apk signed with the existing debug key. To integrate the signed build run stage_kprofiles.py with rootfs and signed APK paths from the stage directory.
 - **Phase**: Batch 2 (native `Settings.apk` "进阶设置" + `GauguinProfiles` in `system_server` + `framework.jar` Douyin `OPPO PBAM00` spoof + `miui-services.jar` preload block + `miui-framework.jar` 3rd-party theme unlock) signed, integrated into WSL rootfs (with `oat` cleaned & `u:object_r:system_file:s0`), and repacked into `super-k70-OS4.0.2.0-gauguin.img` (`6,152,856,916` bytes / `5.73 GiB`, sparse `0xed26ff3a`). Flashed 2026-12-12 19:04 (+08:00). Boot completed. Active kernel `eebed131b`, `lz4` 6 GB, `mi_metis` 4.0, addon v1.5.
 - **Verified Device Baseline (from live phone)**:
   - `ro.product.vendor.device = gauguinpro`, `ro.vndk.version = 30`, `ro.sf.lcd_density = 440`.
@@ -52,3 +52,4 @@
 | 2026-12-12 19:53 | Batch 2.1 | Six partitions total 6152617984 bytes. Checked 110 sparse chunks and partition table checksum. No flash. |
 | 2026-12-12 20:25 | Glass refresh experiment | CLOCK_GLASS_REFRESH=1 during clock staging rebinds glass on visible frames once per window reveal. Only classes3.dex changed. Signed glass-refresh.apk verified. ADB update rejected due to duplicate wallpaper permission with AOD. No deployment or fix confirmed. |
 | 2026-12-12 21:24 | Batch 3 | 6152701268 bytes, 6152441856 logical, verified sparse framing and primary LP checksums. No kernel or GPU changes. |
+| 2026-12-12 21:35 | Batch 3 flash | 9 writes OK, boot complete, SIM 1 loaded, LTE. No QTI crash observed. Xiaomi extension grant verified. Android Bluetooth process crashed on enable, restored OFF. Wake trace 477 Shade frames, 112 buffer stuffing, 2 GPU deadline. SystemUI verify. |
