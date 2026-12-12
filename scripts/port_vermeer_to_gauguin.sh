@@ -226,5 +226,55 @@ PY
   fi
 fi
 
+echo "=== 8c. Patch VINTF compatibility (sepolicy 30.0, VNDK 30, kernel 4.19) ==="
+sudo python3 - "$TARGET_ROOT" "$WORK_DIR/base/rootfs" <<'PY'
+import os, sys
+target_root, base_root = sys.argv[1], sys.argv[2]
+
+def patch_xml(path, marker, insertion, check_str, default_xattr):
+    if not os.path.isfile(path):
+        return
+    try:
+        xattr = os.getxattr(path, "security.selinux")
+    except OSError:
+        xattr = None
+    with open(path, "r", encoding="utf-8") as f:
+        s = f.read()
+    if check_str not in s and marker in s:
+        s = s.replace(marker, insertion, 1)
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write(s)
+    os.setxattr(path, "security.selinux", xattr if xattr else default_xattr)
+
+patch_xml(
+    f"{target_root}/system/system/etc/vintf/compatibility_matrix.device.xml",
+    "<sepolicy-version>31.0</sepolicy-version>",
+    "<sepolicy-version>30.0</sepolicy-version>\n        <sepolicy-version>31.0</sepolicy-version>",
+    "<sepolicy-version>30.0</sepolicy-version>",
+    b"u:object_r:system_file:s0\x00",
+)
+patch_xml(
+    f"{target_root}/system/system/etc/vintf/compatibility_matrix.7.xml",
+    "</compatibility-matrix>",
+    '    <kernel version="4.19.0" level="7"/>\n</compatibility-matrix>',
+    '<kernel version="4.19.0" level="7"/>',
+    b"u:object_r:system_file:s0\x00",
+)
+patch_xml(
+    f"{target_root}/system_ext/etc/vintf/manifest.xml",
+    "    <vendor-ndk>\n        <version>31</version>",
+    "    <vendor-ndk>\n        <version>30</version>\n    </vendor-ndk>\n    <vendor-ndk>\n        <version>31</version>",
+    "<version>30</version>",
+    b"u:object_r:system_file:s0\x00",
+)
+patch_xml(
+    f"{base_root}/vendor/etc/vintf/manifest.xml",
+    "</manifest>",
+    '    <kernel target-level="7"/>\n</manifest>',
+    '<kernel target-level="7"/>',
+    b"u:object_r:vendor_configs_file:s0\x00",
+)
+PY
+
 echo "=== 9. Summary sizes ==="
 du -sh "$WORK_DIR/base/rootfs/vendor" "$WORK_DIR/base/rootfs/odm" "$WORK_DIR/base/rootfs/mi_ext"        "$TARGET_ROOT/system" "$TARGET_ROOT/system_ext" "$TARGET_ROOT/product" 2>/dev/null || true
