@@ -1,10 +1,10 @@
 # Gauguin HyperOS 4 (`vermeer` → `gauguin`) Porting Handover
 
 > **Rule**: Update this file before every `git push` so PC and Tablet Agents stay 100% synced.
-> **Last Updated**: 2026-12-12 18:26 (+08:00)
+> **Last Updated**: 2026-12-12 19:06 (+08:00)
 
 ## 1. Current Status
-- **Phase**: Batch 2 (native `Settings.apk` "进阶设置" + `GauguinProfiles` in `system_server` + `framework.jar` Douyin `OPPO PBAM00` spoof + `miui-services.jar` preload block + `miui-framework.jar` 3rd-party theme unlock) signed, integrated into WSL rootfs (with `oat` cleaned & `u:object_r:system_file:s0`), and repacked into `super-k70-OS4.0.2.0-gauguin.img` (`6,152,856,916` bytes / `5.73 GiB`, sparse `0xed26ff3a`). Ready for Fastboot flash confirmation. Active kernel `eebed131b`, `lz4` 6 GB, `mi_metis` 4.0, addon v1.5.
+- **Phase**: Batch 2 (native `Settings.apk` "进阶设置" + `GauguinProfiles` in `system_server` + `framework.jar` Douyin `OPPO PBAM00` spoof + `miui-services.jar` preload block + `miui-framework.jar` 3rd-party theme unlock) signed, integrated into WSL rootfs (with `oat` cleaned & `u:object_r:system_file:s0`), and repacked into `super-k70-OS4.0.2.0-gauguin.img` (`6,152,856,916` bytes / `5.73 GiB`, sparse `0xed26ff3a`). Flashed 2026-12-12 19:04 (+08:00). Boot completed. Active kernel `eebed131b`, `lz4` 6 GB, `mi_metis` 4.0, addon v1.5.
 - **Verified Device Baseline (from live phone)**:
   - `ro.product.vendor.device = gauguinpro`, `ro.vndk.version = 30`, `ro.sf.lcd_density = 440`.
   - Non-A/B `super` size: `9126805504` bytes (8.5 GiB), `metadata_size = 65536`, `slots = 2`, group `qti_dynamic_partitions`.
@@ -45,3 +45,4 @@
 | 2026-12-12 17:45 | Batch 2 | Patched framework, miui-services and miui-framework in WSL. Repeated packaging yielded identical digests. No device runtime tests or flash. |
 | 2026-12-12 18:04 | Profile engine | Replaced polling with TaskStackListener and screen/power broadcasts. Rebuilt miui-services and unsigned Settings. Static checks passed. Device tests pending. |
 | 2026-12-12 18:26 | Batch 2 signed & repacked | Aligned & v3-signed `Settings.apk` (`118,376,698` bytes), installed signed `Settings.apk` + `framework-patched.jar` + `miui-services-patched.jar` + `miui-framework-patched.jar` into WSL rootfs (cleaned `oat`/`.fsv_meta`), and repacked `super-k70-OS4.0.2.0-gauguin.img` (`6,152,856,916` bytes / `5.73 GiB`, sparse `3aff26ed`). |
+| 2026-12-12 19:06 | Batch 2 super flashed | All nine writes succeeded. Boot completed, Settings and SystemUI running. Early com.qti.phone crashes until phone service registered. Check calls and data. |
