@@ -1,10 +1,10 @@
 # Gauguin HyperOS 4 (`vermeer` → `gauguin`) Porting Handover
 
 > **Rule**: Update this file before every `git push` so PC and Tablet Agents stay 100% synced.
-> **Last Updated**: 2026-12-12 19:53 (+08:00)
+> **Last Updated**: 2026-12-12 20:25 (+08:00)
 
 ## 1. Current Status
-- Batch 2.1 staged only. Use super-k70-OS4.0.2.0-gauguin-batch2.1.img after confirmation. Keep prior Batch 2 for rollback. Verify More settings entry, rule wizard, idle status, kp_mode label and readback on device. Settings-v21.apk signed with the existing debug key. To integrate the signed build run stage_kprofiles.py with rootfs and signed APK paths from the stage directory.
+- Batch 2.1 flashed and booted. kp_mode reads 2. Engine reports idle with no rules. Use super-k70-OS4.0.2.0-gauguin-batch2.1.img after confirmation. Keep prior Batch 2 for rollback. Verify More settings entry, rule wizard, idle status, kp_mode label and readback on device. Settings-v21.apk signed with the existing debug key. To integrate the signed build run stage_kprofiles.py with rootfs and signed APK paths from the stage directory.
 - **Phase**: Batch 2 (native `Settings.apk` "进阶设置" + `GauguinProfiles` in `system_server` + `framework.jar` Douyin `OPPO PBAM00` spoof + `miui-services.jar` preload block + `miui-framework.jar` 3rd-party theme unlock) signed, integrated into WSL rootfs (with `oat` cleaned & `u:object_r:system_file:s0`), and repacked into `super-k70-OS4.0.2.0-gauguin.img` (`6,152,856,916` bytes / `5.73 GiB`, sparse `0xed26ff3a`). Flashed 2026-12-12 19:04 (+08:00). Boot completed. Active kernel `eebed131b`, `lz4` 6 GB, `mi_metis` 4.0, addon v1.5.
 - **Verified Device Baseline (from live phone)**:
   - `ro.product.vendor.device = gauguinpro`, `ro.vndk.version = 30`, `ro.sf.lcd_density = 440`.
@@ -48,3 +48,4 @@
 | 2026-12-12 18:26 | Batch 2 signed & repacked | Aligned & v3-signed `Settings.apk` (`118,376,698` bytes), installed signed `Settings.apk` + `framework-patched.jar` + `miui-services-patched.jar` + `miui-framework-patched.jar` into WSL rootfs (cleaned `oat`/`.fsv_meta`), and repacked `super-k70-OS4.0.2.0-gauguin.img` (`6,152,856,916` bytes / `5.73 GiB`, sparse `3aff26ed`). |
 | 2026-12-12 19:06 | Batch 2 super flashed | All nine writes succeeded. Boot completed, Settings and SystemUI running. Early com.qti.phone crashes until phone service registered. Check calls and data. |
 | 2026-12-12 19:53 | Batch 2.1 | Six partitions total 6152617984 bytes. Checked 110 sparse chunks and partition table checksum. No flash. |
+| 2026-12-12 20:25 | Glass refresh experiment | CLOCK_GLASS_REFRESH=1 during clock staging rebinds glass on visible frames once per window reveal. Only classes3.dex changed. Signed glass-refresh.apk verified. ADB update rejected due to duplicate wallpaper permission with AOD. No deployment or fix confirmed. |

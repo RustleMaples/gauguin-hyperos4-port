@@ -10,6 +10,9 @@ for path in product/priv-app/MIUIAod system_ext/priv-app/MiuiSystemUI; do
     name=${path##*/}
     java -jar "${APKTOOL_JAR:?}" d -r -o "$out/$name" "$root/$path/$name.apk"
     python3 "$scripts/clock_glass.py" "$out/$name"
+    if [[ "$name" == MiuiSystemUI && "${CLOCK_GLASS_REFRESH:-0}" == 1 ]]; then
+        python3 "$scripts/refresh_glass.py" "$out/$name"
+    fi
     java -jar "$APKTOOL_JAR" b "$out/$name" -o "$out/$name-unsigned.apk"
 done
 python3 - "$root/product/etc/build.prop" <<'PY'
