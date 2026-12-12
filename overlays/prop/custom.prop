@@ -6,3 +6,13 @@ persist.sys.miui_optimization=true
 # Reduce heavy real-time blur overhead on Adreno 619 + 6GB RAM
 persist.sys.background_blur_supported=false
 ro.surface_flinger.supports_background_blur=0
+
+# Disable ramdump & AI preload for 6GB RAM efficiency
+persist.vendor.ssr.enable_ramdumps=0
+persist.sys.prestart.proc=false
+ro.miui.ai_preload.enable=false
+
+# Enable fast charge acceleration UI & high-precision GNSS
+persist.vendor.accelerate.charge=true
+ro.vendor.mi.charge.accelerate=true
+persist.sys.gps.lpp=2

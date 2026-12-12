@@ -6,6 +6,9 @@ product/app/MSA
 product/app/AnalyticsCore
 product/data-app/MIService
 system_ext/priv-app/MIUISystemAdSolution
+product/app/MiTrustService
+product/app/MIUIGuardProvider
+product/app/MIUIgreenguard
 
 # --- Redundant Camera (overridden by base mi_ext gauguinpro MiuiCamera) ---
 product/priv-app/MiuiCamera

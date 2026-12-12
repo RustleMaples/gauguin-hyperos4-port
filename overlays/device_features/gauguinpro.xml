@@ -482,12 +482,12 @@
     <bool name="support_mi_game_countdown">true</bool>
      <!--  gallery setting  -->
     <bool name="gallery_support_media_feature">false</bool>
-    <bool name="gallery_support_video_compress">false</bool>
+    <bool name="gallery_support_video_compress">true</bool>
     <bool name="gallery_support_analytic_face_and_scene">false</bool>
     <bool name="gallery_use_mace">true</bool>
     <string name="gallery_cpu_series">6375</string>
     <bool name="gallery_support_time_burst_video">true</bool>
-    <bool name="support_local_ocr">false</bool>
+    <bool name="support_local_ocr">true</bool>
     <bool name="gallery_support_print">false</bool>
     <string-array name="dynamic_partition_list">
         <item>/system</item>
@@ -510,4 +510,10 @@
     <integer name="default_eyecare_mode">2</integer>
     <!--  whether support smart eyecare  -->
     <bool name="support_smart_eyecare">true</bool>
+    <!-- Batch 1 custom features -->
+    <bool name="support_speaker_clean">true</bool>
+    <bool name="support_true_color">true</bool>
+    <bool name="support_haptic_music">true</bool>
+    <bool name="support_high_precision_location">true</bool>
+    <bool name="support_new_silentmode">true</bool>
 </features>

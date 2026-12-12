@@ -202,6 +202,7 @@ MI_EXT_ROOT="$WORK_DIR/base/rootfs/mi_ext"
 if [ -d "$MI_EXT_ROOT" ]; then
   sudo rm -rf "$MI_EXT_ROOT/product/overlay/AdvancedSettingsOverlay_hyper2_bywohu_huajigou.apk" \
               "$MI_EXT_ROOT/product/overlay/SettingsRroDeviceTypeOverlay.apk" \
+              "$MI_EXT_ROOT/product/overlay/FixBug_pearl.apk" \
               "$MI_EXT_ROOT/product/app/MSA" \
               "$MI_EXT_ROOT/product/app/AnalyticsCore" \
               "$MI_EXT_ROOT/product/data-app/MIGalleryLockscreen" \
