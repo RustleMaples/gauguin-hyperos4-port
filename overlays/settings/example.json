@@ -1,0 +1,7 @@
+{
+  "name": "充电时亮屏提醒",
+  "enabled": false,
+  "trigger": "screenOn",
+  "condition": {"charging": true},
+  "actions": [{"toast": "正在充电"}]
+}

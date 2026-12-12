@@ -1,9 +1,11 @@
 # Gauguin HyperOS 4 (`vermeer` → `gauguin`) Porting Handover
 
 > **Rule**: Update this file before every `git push` so PC and Tablet Agents stay 100% synced.
-> **Last Updated**: 2026-12-12 15:35 (+08:00)
+> **Last Updated**: 2026-12-12 17:45 (+08:00)
 
 ## 1. Current Status
+- Batch 2 staged only. Device runs the previous native clock/CorePatch image. No standalone app remains. Stock Settings APK is still in rootfs. Use BATCH2_STAGE=/root/clock-stage with apktool.jar 2.11.1 and ANDROID_HOME (SDK 35, build-tools 36.0.0). Original JARs are in the stage, metadata in batch2-cache-backup. Sign Settings-unsigned.apk separately before integration.
+- Verify boot image compatibility, MIUIX header navigation, Settings sysfs permissions, third-party theme import and app cold-start switches before release. Engine runs only while Settings process lives. Review imported JSON before saving. Shell diagnostics and system writes use allowlists. Confirm before flashing.
 - **Phase**: Native Lockscreen Clock Glass + `services.jar` CorePatch integrated and repacked into `super-k70-OS4.0.2.0-gauguin.img` (`6,155,437,396` bytes / `5.73 GiB`, sparse `0xed26ff3a`). `services.jar` (`PackageManagerServiceUtils`), signed `MIUIAod.apk` (19 methods), and signed `MiuiSystemUI.apk` (6 methods) are all in WSL rootfs with `oat` cleaned and `u:object_r:system_file:s0` preserved. Ready for Fastboot flash confirmation. Active kernel `eebed131b`, `lz4` 6 GB, `mi_metis` 4.0, addon v1.5.
 - **Verified Device Baseline (from live phone)**:
   - `ro.product.vendor.device = gauguinpro`, `ro.vndk.version = 30`, `ro.sf.lcd_density = 440`.
@@ -42,3 +44,4 @@
 | 2026-12-12 13:20 | Batch 1 ("官改精炼版 v1") & full `huajigou` cleanup | Removed `SettingsRroDeviceTypeOverlay.apk` & `FixBug_pearl.apk` from `mi_ext`, added `MiTrustService`/`MIUIGuardProvider`/`MIUIgreenguard` to `debloat.list`, enabled `support_speaker_clean`/`support_true_color`/`support_haptic_music`/`support_high_precision_location`/`support_new_silentmode`/`gallery_support_video_compress`/`support_local_ocr` in `gauguinpro.xml`, disabled `ramdump` & AI preload + enabled charge acceleration & `gps.lpp=2` in `custom.prop`, and repacked `super-k70-OS4.0.2.0-gauguin.img` (`6,173,766,996` bytes). |
 | 2026-12-12 15:03 | Clock staging | Rebuilt 19 AOD and 6 SystemUI methods under /root/clock-stage. ZIP checks passed. Global setting 0 on phone. Stock services, APKs and oat retained. |
 | 2026-12-12 15:35 | CorePatch + signed clock glass integration | Patched `services.jar` (`PackageManagerServiceUtils` 9 methods via `scripts/patch_services_corepatch.py`), aligned & signed `MIUIAod.apk` & `MiuiSystemUI.apk` (v3), installed into WSL rootfs (cleaned `oat`), and repacked `super-k70-OS4.0.2.0-gauguin.img` (`6,155,437,396` bytes / `5.73 GiB`). |
+| 2026-12-12 17:45 | Batch 2 | Patched framework, miui-services and miui-framework in WSL. Repeated packaging yielded identical digests. No device runtime tests or flash. |

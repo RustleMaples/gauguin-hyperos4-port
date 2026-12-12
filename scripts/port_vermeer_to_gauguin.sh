@@ -282,5 +282,18 @@ if [[ -n "${CLOCK_GLASS_STAGE:-}" ]]; then
     bash "$REPO_DIR/scripts/stage_clock.sh" "$TARGET_ROOT" "$CLOCK_GLASS_STAGE"
 fi
 
+if [[ -n "${BATCH2_STAGE:-}" ]]; then
+    (
+        scripts=$(realpath "$REPO_DIR/scripts")
+        root=$(realpath "$TARGET_ROOT")
+        cd "$BATCH2_STAGE"
+        export PYTHONDONTWRITEBYTECODE=1
+        python3 "$scripts/batch2.py" "$root" miui-services miui-framework Settings framework
+        python3 "$scripts/build_page.py"
+        python3 "$scripts/install_batch2.py" "$root"
+        echo "Sign and integrate $PWD/Settings-unsigned.apk separately."
+    )
+fi
+
 echo "=== 9. Summary sizes ==="
 du -sh "$WORK_DIR/base/rootfs/vendor" "$WORK_DIR/base/rootfs/odm" "$WORK_DIR/base/rootfs/mi_ext"        "$TARGET_ROOT/system" "$TARGET_ROOT/system_ext" "$TARGET_ROOT/product" 2>/dev/null || true
