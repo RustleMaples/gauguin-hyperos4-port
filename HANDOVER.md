@@ -1,10 +1,10 @@
 # Gauguin HyperOS 4 (`vermeer` → `gauguin`) Porting Handover
 
 > **Rule**: Update this file before every `git push` so PC and Tablet Agents stay 100% synced.
-> **Last Updated**: 2026-12-12 10:50 (+08:00)
+> **Last Updated**: 2026-12-12 11:55 (+08:00)
 
 ## 1. Current Status
-- **Phase**: First local K70 (`OS4.0.2.0.XNKCNXM`) → `gauguinpro` merge completed in WSL (`/root/port_work/`). Ready to repack EROFS + `super.img` for boot test.
+- **Phase**: First K70 (`OS4.0.2.0.XNKCNXM`) → `gauguinpro` image booted to desktop with `/data` intact (`sys.boot_completed=1`, `/dev/lirc0`, `/dev/goodix_fp`, `/dev/aw8624_haptic` all present). Cleaned legacy base `mi_ext` traces (`AdvancedSettingsOverlay_hyper2_bywohu_huajigou.apk`, `MSA`, `AnalyticsCore`, `MIGalleryLockscreen`, `MIUINewHome_Removable`) and fixed `/mi_ext/etc/build.prop` version strings (`OS4.0.2.0.XNKCNXM`); repacked `super-k70-OS4.0.2.0-gauguin.img` (`6,224,618,836` bytes, sparse `0xed26ff3a`) ready for fastboot flash.
 - **Verified Device Baseline (from live phone)**:
   - `ro.product.vendor.device = gauguinpro`, `ro.vndk.version = 30`, `ro.sf.lcd_density = 440`.
   - Non-A/B `super` size: `9126805504` bytes (8.5 GiB), `metadata_size = 65536`, `slots = 2`, group `qti_dynamic_partitions`.
@@ -36,3 +36,4 @@
 | 2026-12-11 21:48 | Implemented VNDK v30 APEX + SELinux 30.0 + displayconfig porting steps | Pulled 5 SELinux `30.0` CIL mappings & 3 `displayconfig` XMLs into `overlays/`; upgraded `port_vermeer_to_gauguin.sh` to copy `com.android.vndk.v30.apex`, ensure `30.0.cil` mappings, check VINTF `compatibility_matrix.device.xml`, and inject `displayconfig`. |
 | 2026-12-11 21:55 | Unpacked base port ROM (`super.img.zst`) locally & added CI `zstd` support | Stream-extracted `gauguin-ota_image_OS4.0.5.0.XJSCNXM-17.0-Stable_2610fix-2in1.zip` into `port_work/base/images/` (`mi_ext`, `odm`, `product`, `system`, `system_ext`, `vendor`); added `scripts/unpack_super.py`, `super.img.zst` handling in `unpack_rom.sh`, and `zstd`/`python3` in `port_hyperos4.yml`. |
 | 2026-12-12 10:50 | First K70 `OS4.0.2.0.XNKCNXM` merge & 6GB debloat | Unpacked K70 `system`/`system_ext`/`product`/`mi_ext` into WSL; verified VINTF matches 100%, added `v30.apex` (dropped `v31`–`v33`), injected 5 SELinux `30.0` CIL mappings, applied 27-item `debloat.list` (`product` 5.7G → 4.0G), applied `gauguinpro.xml` + `displayconfig` + `custom.prop`, and exported `core-jars-for-tablet.zip` (42M). |
+| 2026-12-12 11:55 | First boot verified & cleaned base `mi_ext` | Verified first boot to desktop on `639a0846` with `/data` intact (`sys.boot_completed=1`); removed old port `AdvancedSettingsOverlay_hyper2_bywohu_huajigou.apk`, `MSA`, `AnalyticsCore`, `MIGalleryLockscreen`, `MIUINewHome_Removable` from base `mi_ext` and updated `/mi_ext/etc/build.prop` (`OS4.0.2.0.XNKCNXM`), synced into `scripts/port_vermeer_to_gauguin.sh`, and repacked `super-k70-OS4.0.2.0-gauguin.img` (`6,224,618,836` bytes). |

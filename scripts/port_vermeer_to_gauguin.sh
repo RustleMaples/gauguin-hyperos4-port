@@ -197,5 +197,34 @@ if [ -f "$REPO_DIR/overlays/prop/custom.prop" ] && [ -f "$TARGET_ROOT/product/et
   fi
 fi
 
+echo "=== 8b. Clean base mi_ext (remove old port traces & fix version props) ==="
+MI_EXT_ROOT="$WORK_DIR/base/rootfs/mi_ext"
+if [ -d "$MI_EXT_ROOT" ]; then
+  sudo rm -rf "$MI_EXT_ROOT/product/overlay/AdvancedSettingsOverlay_hyper2_bywohu_huajigou.apk" \
+              "$MI_EXT_ROOT/product/app/MSA" \
+              "$MI_EXT_ROOT/product/app/AnalyticsCore" \
+              "$MI_EXT_ROOT/product/data-app/MIGalleryLockscreen" \
+              "$MI_EXT_ROOT/product/data-app/MIUINewHome_Removable"
+  if [ -f "$MI_EXT_ROOT/etc/build.prop" ]; then
+    sudo python3 - "$MI_EXT_ROOT/etc/build.prop" <<'PY'
+import os, sys
+p = sys.argv[1]
+try:
+    xattr = os.getxattr(p, "security.selinux")
+except OSError:
+    xattr = None
+with open(p, "r", encoding="utf-8") as f:
+    s = f.read()
+s = s.replace("OS4.0.5.0.XJSCNXM", "OS4.0.2.0.XNKCNXM")
+s = s.replace("#version by huajigou", "#version by RustleMaples (K70 vermeer -> gauguinpro)")
+s = s.replace("20261025_cbranch_vndk30", "20261212_k70_vndk30")
+s = s.replace("#byhuajigou", "#by RustleMaples")
+with open(p, "w", encoding="utf-8", newline="\n") as f:
+    f.write(s)
+os.setxattr(p, "security.selinux", xattr if xattr else b"u:object_r:system_file:s0\x00")
+PY
+  fi
+fi
+
 echo "=== 9. Summary sizes ==="
 du -sh "$WORK_DIR/base/rootfs/vendor" "$WORK_DIR/base/rootfs/odm" "$WORK_DIR/base/rootfs/mi_ext"        "$TARGET_ROOT/system" "$TARGET_ROOT/system_ext" "$TARGET_ROOT/product" 2>/dev/null || true
