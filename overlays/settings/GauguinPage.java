@@ -19,7 +19,7 @@ public final class GauguinPage extends PreferenceFragment {
     static final File KP=new File("/sys/module/kprofiles/parameters/kp_mode");
     static final File DIR=new File("/sdcard/GauguinDev/profiles");
     static final String SAMPLE="{\"name\":\"亮屏提醒\",\"enabled\":false,\"trigger\":\"screenOn\",\"condition\":{},\"actions\":[{\"toast\":\"屏幕已亮起\"}]}";
-    static final String[] MODES={"自动","省电","均衡","性能"};
+    static final String[] MODES={"停用调度干预","省电","均衡","性能"};
     Context c;
     PreferenceScreen screen;
 
@@ -163,7 +163,7 @@ public final class GauguinPage extends PreferenceFragment {
         EditText name=new EditText(c);name.setHint("规则名称");name.setSingleLine();box.addView(name);
         Spinner event=choices(box,"何时触发","亮屏","熄屏","前台应用切换","接入电源","断开电源");
         EditText pkg=new EditText(c);pkg.setHint("限定前台包名（选填）");pkg.setSingleLine();box.addView(pkg);
-        Spinner action=choices(box,"执行动作","显示提醒","自动档","省电档","均衡档","性能档");
+        Spinner action=choices(box,"执行动作","显示提醒","停用调度干预","省电档","均衡档","性能档");
         EditText message=new EditText(c);message.setHint("提醒文字（留空使用规则名）");box.addView(message);
         CheckBox enable=new CheckBox(c);enable.setText("保存后启用此规则");box.addView(enable);
         AlertDialog dialog=new AlertDialog.Builder(c).setTitle("新建规则").setView(sv)

@@ -1,6 +1,7 @@
 """Assemble unsigned Settings and verify all replacements before deploying JARs."""
 from batch2 import paths, root, Path, os, shutil, zipfile, hashlib, re
 import struct, zlib
+batch3 = os.environ.get("GAUGUIN_BATCH3")=="1"
 
 def check(b):
     assert b[:4]==b'dex\n' and hashlib.sha1(b[32:]).digest()==b[12:32]
@@ -33,7 +34,12 @@ def assemble(name,target):
             w.writestr(info,b,compress_type=compression)
         for n in z.namelist():
             if settings and re.fullmatch(r'META-INF/[^/]+\.(RSA|DSA|EC|SF|MF)',n,re.I):continue
-            add(n,change if n==dex else z.read(n),z.getinfo(n).compress_type)
+            payload=change if n==dex else z.read(n)
+            if batch3 and name=='framework' and n=='classes4.dex':
+                radio=Path('batch3/radio.dex').read_bytes()
+                assert check(radio)==check(payload) and b'com.qti.phone' in radio
+                payload=radio
+            add(n,payload,z.getinfo(n).compress_type)
         if name=='miui-services':
             profiles=Path('profiles.dex').read_bytes()
             assert b'Lcom/android/server/GauguinProfiles;' in check(profiles)[0]
@@ -56,7 +62,7 @@ for name,path in paths.items():
     target=root/path
     out=assemble(name,target)
     if name!='Settings':
-        allowed=[Path(target.name),out,Path('v2backup')/out,Path('pre-engine')/out]
+        allowed=[Path(target.name),out,Path('batch3/original')/target.name,Path('v2backup')/out,Path('pre-engine')/out]
         assert any(f.exists() and target.read_bytes()==f.read_bytes() for f in allowed),target
         outputs[target]=out
 backup=Path('batch2-cache-backup')

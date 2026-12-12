@@ -290,6 +290,9 @@ if [[ -n "${BATCH2_STAGE:-}" ]]; then
         export PYTHONDONTWRITEBYTECODE=1
         python3 "$scripts/batch2.py" "$root" miui-services miui-framework Settings framework
         python3 "$scripts/build_page.py"
+        if [[ "${GAUGUIN_BATCH3:-0}" == 1 ]]; then
+            python3 "$scripts/batch3.py" "$root" radio bluetooth
+        fi
         python3 "$scripts/install_batch2.py" "$root"
         python3 "$scripts/stage_kprofiles.py" "$root"
         echo "Sign and integrate $PWD/Settings-unsigned.apk separately."
