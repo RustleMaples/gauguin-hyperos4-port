@@ -211,7 +211,7 @@ public final class GauguinPage extends PreferenceFragment {
                     if(actions.length()<1||actions.length()>16)throw new JSONException("请指定 1 至 16 个动作");
                     for(int i=0;i<actions.length();i++){
                         JSONObject a=actions.getJSONObject(i);
-                        if(a.length()!=1 || !a.keys().next().matches("toast|setKprofiles|setProp|putSetting|forceStop|shell"))
+                        if(a.length()!=1 || !a.keys().next().matches("toast|setKprofiles|setProp|putSetting|forceStop|trimCachedChildren|shell"))
                             throw new JSONException("不支持的动作");
                     }
                     store(c).edit().putString(id==null?UUID.randomUUID().toString():id,j.toString()).apply();

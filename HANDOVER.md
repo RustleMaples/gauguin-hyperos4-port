@@ -57,3 +57,10 @@
 | 2026-12-12 22:08 | Bluetooth audit | Both base and donor bt APEX contain app/Bluetooth, same APK signer. Shared UID 1002. Role present, 22 requested allowlisted permissions lack explicit grants including MANAGE_USERS. Run scripts/check_bluetooth.py 639a0846. No new deployment. |
 | 2026-12-12 22:26 | Bluetooth restored | Stock signed Bluetooth.apk mounted as priv-app at boot. OFF/ON passed, ON after full reboot, 0 missing listed grants and 0 crashes. Discovery started. No pairing or audio test. |
 | 2026-12-12 22:42 | Native BT candidate | 110 chunks, 6152441856 logical bytes. Full system readback OK. SHA256 198fee7dd930b7831f5c31b49d80769a10115e8c4351c7352c0ad284fc8c0e85. ART device only, SystemUI speed-profile and Home Lite speed. |
+
+
+## Batch 3.2 · 2026-12-12
+
+Flashed all nine sparse pieces of super-k70-OS4.0.2.0-gauguin-batch3.2.img. SHA256 d9ae9666a3a1dcfd28b1e1a88d713cc35183aca14a914cd3f483e221b4819da7. Used Batch 3.1 base with system_ext.img built with lz4hc,9 and scripts/replace_bt_system.py. Verified full partition readback in output image. Boot completed, LTE loaded, Bluetooth ON from app/ with layout module disabled and zero missing listed grants. Pairing and audio untested. Two early init child SIGABRT entries remain unexplained.
+
+Native profiles support condition.from and trimCachedChildren [package, delayMs], coalesce foreground callbacks by 100 ms and filter broadcasts. Private backup and conversions stay local. Two rules loaded via both Settings DE preferences and secure gauguin_profile_config. No observed process eviction test. Home Lite speed and SystemUI speed-profile requested successfully on device. Aether remains disabled. No kernel changes.

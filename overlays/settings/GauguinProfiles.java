@@ -97,7 +97,7 @@ public final class GauguinProfiles {
         final HandlerThread worker=new HandlerThread("GauguinProfiles");
         final Handler main;
         volatile boolean running=true;
-        String front="";
+        String front="", previous="";
         boolean charging;
         final List<JSONObject> rules;
         final boolean watch;
@@ -105,7 +105,7 @@ public final class GauguinProfiles {
             public void onTaskStackChanged(){queue();}
             public void onTaskMovedToFront(ActivityManager.RunningTaskInfo task){queue();}
         };
-        void queue(){if(running&&!main.hasCallbacks(this))main.post(this);}
+        void queue(){if(running&&!main.hasCallbacks(this))main.postDelayed(this,100);}
         Engine(Context c,List<JSONObject> list){
             rules=list;
             boolean need=false;
@@ -119,10 +119,16 @@ public final class GauguinProfiles {
             main=new Handler(worker.getLooper());
             try{
                 IntentFilter f=new IntentFilter();
-                f.addAction(Intent.ACTION_SCREEN_ON);f.addAction(Intent.ACTION_SCREEN_OFF);
+                Set<String> events=new HashSet<>();
+                for(JSONObject rule:list)events.add(rule.optString("trigger"));
+                if(events.contains("screenOn"))f.addAction(Intent.ACTION_SCREEN_ON);
+                if(events.contains("screenOff"))f.addAction(Intent.ACTION_SCREEN_OFF);
+                if(events.contains("batteryCharging") || list.stream().anyMatch(r ->
+                        r.optJSONObject("condition")!=null && r.optJSONObject("condition").has("charging"))){
                 f.addAction(Intent.ACTION_POWER_CONNECTED);f.addAction(Intent.ACTION_POWER_DISCONNECTED);
                 charging=c.getSystemService(BatteryManager.class).isCharging();
-                c.registerReceiver(this,f,null,main,Context.RECEIVER_NOT_EXPORTED);
+                }
+                if(f.countActions()>0)c.registerReceiver(this,f,null,main,Context.RECEIVER_NOT_EXPORTED);
                 if(watch){ActivityTaskManager.getInstance().registerTaskStackListener(listener);queue();}
             }catch(Throwable t){close();throw t;}
         }
@@ -146,7 +152,7 @@ public final class GauguinProfiles {
                 List<ActivityManager.RunningTaskInfo> tasks=app.getSystemService(ActivityManager.class).getRunningTasks(1);
                 if(!tasks.isEmpty()&&tasks.get(0).topActivity!=null){
                     String pkg=tasks.get(0).topActivity.getPackageName();
-                    if(!pkg.equals(front)){front=pkg;fire("frontPkgChanged");}
+                    if(!pkg.equals(front)){previous=front;front=pkg;fire("frontPkgChanged");}
                 }
             }catch(Throwable t){android.util.Log.e("Gauguin","tasks",t);}
         }
@@ -160,6 +166,7 @@ public final class GauguinProfiles {
                     for(Iterator<String> keys=cond.keys();keys.hasNext();){
                         String k=keys.next();
                         match &= "pkg".equals(k)?front.equals(cond.getString(k)):
+                            "from".equals(k)?"frontPkgChanged".equals(event)&&previous.equals(cond.getString(k)):
                             "charging".equals(k)&&charging==cond.getBoolean(k);
                     }
                     if(!match)continue;
@@ -168,10 +175,32 @@ public final class GauguinProfiles {
                 for(int i=0;i<Math.min(16,a.length());i++) act(a.getJSONObject(i));
             }catch(Throwable e){android.util.Log.e("Gauguin","规则执行失败",e);}
         }
+        void trim(String pkg){
+            if(!running || !owner() || pkg.equals(front))return;
+            try{
+                android.content.pm.ApplicationInfo info=app.getPackageManager().getApplicationInfo(pkg,0);
+                if((info.flags&1)!=0 || info.uid<10000 || info.uid>=100000)return;
+                ActivityManager am=app.getSystemService(ActivityManager.class);
+                List<ActivityManager.RunningAppProcessInfo> processes=am.getRunningAppProcesses();
+                if(processes==null)return;
+                for(ActivityManager.RunningAppProcessInfo p:processes){
+                    if(p.uid!=info.uid || p.importance<ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED
+                        || !p.processName.startsWith(pkg+":") || p.processName.endsWith(":ijkservice"))continue;
+                    ActivityManager.class.getMethod("killApplicationProcess",String.class,int.class)
+                        .invoke(am,p.processName,p.uid);
+                }
+            }catch(android.content.pm.PackageManager.NameNotFoundException ignored){
+            }catch(Throwable e){android.util.Log.e("Gauguin","trim",e);}
+        }
         void act(JSONObject a)throws Exception{
             if(a.has("toast"))msg(app,a.getString("toast"));
             else if(a.has("setKprofiles")){mode(a.getString("setKprofiles"));publishMode(app);}
-            else if(a.has("forceStop")){
+            else if(a.has("trimCachedChildren")){
+                JSONArray params=a.getJSONArray("trimCachedChildren");
+                String pkg=params.getString(0);
+                int delay=params.getInt(1);
+                if(delay>=1000 && delay<=60000)main.postDelayed(()->trim(pkg),delay);
+            }else if(a.has("forceStop")){
                 String pkg=a.getString("forceStop");
                 if(!pkg.equals(app.getPackageName()) && (app.getPackageManager().getApplicationInfo(pkg,0).flags&1)==0)
                     ActivityManager.class.getMethod("forceStopPackage",String.class).invoke(app.getSystemService(ActivityManager.class),pkg);
