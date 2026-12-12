@@ -5,7 +5,7 @@ import sys
 import xml.etree.ElementTree as ET
 
 def shell(*args):
-    return subprocess.check_output(['adb','-s',sys.argv[1],'shell',*args],text=True)
+    return subprocess.check_output(['adb','-s',sys.argv[1],'shell',*args],encoding='utf-8',errors='replace')
 
 pkg='com.android.bluetooth'
 data=shell('dumpsys','package',pkg)

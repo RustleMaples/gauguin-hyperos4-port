@@ -1,0 +1,6 @@
+id=gauguin_bt_layout
+name=Gauguin HyperOS 4 Bluetooth
+version=1.0
+versionCode=1
+author=RustleMaples
+description=Present the stock Batch 3 Bluetooth app under its APEX priv-app directory at boot.
