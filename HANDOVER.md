@@ -1,9 +1,10 @@
 # Gauguin HyperOS 4 (`vermeer` → `gauguin`) Porting Handover
 
 > **Rule**: Update this file before every `git push` so PC and Tablet Agents stay 100% synced.
-> **Last Updated**: 2026-12-12 13:20 (+08:00)
+> **Last Updated**: 2026-12-12 15:03 (+08:00)
 
 ## 1. Current Status
+- Clock staging only. Batch 1 already flashed per owner. Active kernel eebed131b, lz4 6 GB, mi_metis 4.0, addon 1.5. Keep LSPosed prototype until native verification.
 - **Phase**: Batch 1 ("官改精炼版 v1") completed and repacked into `super-k70-OS4.0.2.0-gauguin.img` (`6,173,766,996` bytes / `5.75 GiB`, sparse `0xed26ff3a`), natively including VINTF compatibility fixes, 0 `huajigou` traces (`FixBug_pearl.apk` & `SettingsRroDeviceTypeOverlay.apk` removed), anti-telemetry/guard debloat (`MiTrustService`, `MIUIGuardProvider`, `MIUIgreenguard`), and `gauguinpro.xml`/`custom.prop` feature & RAM optimizations. Ready for Fastboot flash confirmation.
 - **Verified Device Baseline (from live phone)**:
   - `ro.product.vendor.device = gauguinpro`, `ro.vndk.version = 30`, `ro.sf.lcd_density = 440`.
@@ -21,7 +22,8 @@
   - Preserves `compatibility_matrix.device.xml` fallback, replaces `vermeer.xml` with `gauguinpro.xml`, injects `displayconfig`, applies 6GB debloat + `custom.prop`, and keeps BASE `vendor`/`odm`/`mi_ext`.
 - **Kernel**: `RustleMaples/android_kernel_xiaomi_gauguin` @ `fb5ca72be` (Mi Turbo Charge + `zstd` 6GB ZRAM + `swappiness=140`).
 
-## 2. Next Steps (2026-12-12 10:00)
+## 2. Next Steps
+- Set CLOCK_GLASS_STAGE to a fresh directory outside rootfs and APKTOOL_JAR to Apktool 2.11.1 for optional unsigned builds and product capability props. Matching MIUI signing required before integration. No new super. Confirm before flashing.
 - [ ] Provide `base_rom_url` (verified `gauguin` HyperOS 4 port) and `port_rom_url` (K70 `vermeer` Stable).
 - [ ] Inspect/diff base `mi_ext` vs K70 `mi_ext` (decide what to keep in `mi_ext` vs pull from K70).
 - [ ] Wire `lpmake` binary (from `otatools`) into `.github/workflows/port_hyperos4.yml`.
@@ -39,3 +41,4 @@
 | 2026-12-12 11:55 | First boot verified & cleaned base `mi_ext` | Verified first boot to desktop on `639a0846` with `/data` intact (`sys.boot_completed=1`); removed old port `AdvancedSettingsOverlay_hyper2_bywohu_huajigou.apk`, `MSA`, `AnalyticsCore`, `MIGalleryLockscreen`, `MIUINewHome_Removable` from base `mi_ext` and updated `/mi_ext/etc/build.prop` (`OS4.0.2.0.XNKCNXM`), synced into `scripts/port_vermeer_to_gauguin.sh`, and repacked `super-k70-OS4.0.2.0-gauguin.img` (`6,224,618,836` bytes). |
 | 2026-12-12 12:12 | Fixed VINTF compatibility & OEM popup (`Vendor interface is incompatible`) | Patched 4 VINTF XMLs (`sepolicy 30.0` in `compatibility_matrix.device.xml`, `kernel 4.19.0 level 7` in `compatibility_matrix.7.xml`, `vendor-ndk 30` in `system_ext/etc/vintf/manifest.xml`, `kernel target-level="7"` in `vendor/etc/vintf/manifest.xml`); verified live via `post-fs-data.sh` bind mounts (`VintfObject::checkCompatibility? GOOD`, `OEM_WARNING=NONE`) and baked into `scripts/port_vermeer_to_gauguin.sh` (step 8c). |
 | 2026-12-12 13:20 | Batch 1 ("官改精炼版 v1") & full `huajigou` cleanup | Removed `SettingsRroDeviceTypeOverlay.apk` & `FixBug_pearl.apk` from `mi_ext`, added `MiTrustService`/`MIUIGuardProvider`/`MIUIgreenguard` to `debloat.list`, enabled `support_speaker_clean`/`support_true_color`/`support_haptic_music`/`support_high_precision_location`/`support_new_silentmode`/`gallery_support_video_compress`/`support_local_ocr` in `gauguinpro.xml`, disabled `ramdump` & AI preload + enabled charge acceleration & `gps.lpp=2` in `custom.prop`, and repacked `super-k70-OS4.0.2.0-gauguin.img` (`6,173,766,996` bytes). |
+| 2026-12-12 15:03 | Clock staging | Rebuilt 19 AOD and 6 SystemUI methods under /root/clock-stage. ZIP checks passed. Global setting 0 on phone. Stock services, APKs and oat retained. |

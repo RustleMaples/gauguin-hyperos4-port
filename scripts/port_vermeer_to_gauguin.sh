@@ -278,5 +278,9 @@ patch_xml(
 )
 PY
 
+if [[ -n "${CLOCK_GLASS_STAGE:-}" ]]; then
+    bash "$REPO_DIR/scripts/stage_clock.sh" "$TARGET_ROOT" "$CLOCK_GLASS_STAGE"
+fi
+
 echo "=== 9. Summary sizes ==="
 du -sh "$WORK_DIR/base/rootfs/vendor" "$WORK_DIR/base/rootfs/odm" "$WORK_DIR/base/rootfs/mi_ext"        "$TARGET_ROOT/system" "$TARGET_ROOT/system_ext" "$TARGET_ROOT/product" 2>/dev/null || true
