@@ -1,11 +1,10 @@
 # Gauguin HyperOS 4 (`vermeer` → `gauguin`) Porting Handover
 
 > **Rule**: Update this file before every `git push` so PC and Tablet Agents stay 100% synced.
-> **Last Updated**: 2026-12-12 15:03 (+08:00)
+> **Last Updated**: 2026-12-12 15:35 (+08:00)
 
 ## 1. Current Status
-- Clock staging only. Batch 1 already flashed per owner. Active kernel eebed131b, lz4 6 GB, mi_metis 4.0, addon 1.5. Keep LSPosed prototype until native verification.
-- **Phase**: Batch 1 ("官改精炼版 v1") completed and repacked into `super-k70-OS4.0.2.0-gauguin.img` (`6,173,766,996` bytes / `5.75 GiB`, sparse `0xed26ff3a`), natively including VINTF compatibility fixes, 0 `huajigou` traces (`FixBug_pearl.apk` & `SettingsRroDeviceTypeOverlay.apk` removed), anti-telemetry/guard debloat (`MiTrustService`, `MIUIGuardProvider`, `MIUIgreenguard`), and `gauguinpro.xml`/`custom.prop` feature & RAM optimizations. Ready for Fastboot flash confirmation.
+- **Phase**: Native Lockscreen Clock Glass + `services.jar` CorePatch integrated and repacked into `super-k70-OS4.0.2.0-gauguin.img` (`6,155,437,396` bytes / `5.73 GiB`, sparse `0xed26ff3a`). `services.jar` (`PackageManagerServiceUtils`), signed `MIUIAod.apk` (19 methods), and signed `MiuiSystemUI.apk` (6 methods) are all in WSL rootfs with `oat` cleaned and `u:object_r:system_file:s0` preserved. Ready for Fastboot flash confirmation. Active kernel `eebed131b`, `lz4` 6 GB, `mi_metis` 4.0, addon v1.5.
 - **Verified Device Baseline (from live phone)**:
   - `ro.product.vendor.device = gauguinpro`, `ro.vndk.version = 30`, `ro.sf.lcd_density = 440`.
   - Non-A/B `super` size: `9126805504` bytes (8.5 GiB), `metadata_size = 65536`, `slots = 2`, group `qti_dynamic_partitions`.
@@ -42,3 +41,4 @@
 | 2026-12-12 12:12 | Fixed VINTF compatibility & OEM popup (`Vendor interface is incompatible`) | Patched 4 VINTF XMLs (`sepolicy 30.0` in `compatibility_matrix.device.xml`, `kernel 4.19.0 level 7` in `compatibility_matrix.7.xml`, `vendor-ndk 30` in `system_ext/etc/vintf/manifest.xml`, `kernel target-level="7"` in `vendor/etc/vintf/manifest.xml`); verified live via `post-fs-data.sh` bind mounts (`VintfObject::checkCompatibility? GOOD`, `OEM_WARNING=NONE`) and baked into `scripts/port_vermeer_to_gauguin.sh` (step 8c). |
 | 2026-12-12 13:20 | Batch 1 ("官改精炼版 v1") & full `huajigou` cleanup | Removed `SettingsRroDeviceTypeOverlay.apk` & `FixBug_pearl.apk` from `mi_ext`, added `MiTrustService`/`MIUIGuardProvider`/`MIUIgreenguard` to `debloat.list`, enabled `support_speaker_clean`/`support_true_color`/`support_haptic_music`/`support_high_precision_location`/`support_new_silentmode`/`gallery_support_video_compress`/`support_local_ocr` in `gauguinpro.xml`, disabled `ramdump` & AI preload + enabled charge acceleration & `gps.lpp=2` in `custom.prop`, and repacked `super-k70-OS4.0.2.0-gauguin.img` (`6,173,766,996` bytes). |
 | 2026-12-12 15:03 | Clock staging | Rebuilt 19 AOD and 6 SystemUI methods under /root/clock-stage. ZIP checks passed. Global setting 0 on phone. Stock services, APKs and oat retained. |
+| 2026-12-12 15:35 | CorePatch + signed clock glass integration | Patched `services.jar` (`PackageManagerServiceUtils` 9 methods via `scripts/patch_services_corepatch.py`), aligned & signed `MIUIAod.apk` & `MiuiSystemUI.apk` (v3), installed into WSL rootfs (cleaned `oat`), and repacked `super-k70-OS4.0.2.0-gauguin.img` (`6,155,437,396` bytes / `5.73 GiB`). |
