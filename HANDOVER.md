@@ -1,7 +1,7 @@
 # Gauguin HyperOS 4 (`vermeer` → `gauguin`) Porting Handover
 
 > **Rule**: Update this file before every `git push` so PC and Tablet Agents stay 100% synced.
-> **Last Updated**: 2026-12-12 21:35 (+08:00)
+> **Last Updated**: 2026-12-12 22:08 (+08:00)
 
 ## 1. Current Status
 - Batch 3 flashed and booted. Bluetooth cannot turn on. AdapterService.init fails in UserManager.isGuestUser. Check com.android.bt APEX packaging and MANAGE_USERS grant. Keep Batch 2.1 for rollback. Enable GAUGUIN_BATCH3=1 with BATCH2_STAGE, sign Settings separately. BluetoothExtension moved to priv-app under the existing OEM grants. QTI radio query returns HAL_VERSION_UNKNOWN if phone service is absent for com.qti.phone. Test cold boot, SIM, data, calls, Bluetooth and nearby devices. Kprofiles mode 0 disables intervention.
@@ -53,3 +53,4 @@
 | 2026-12-12 20:25 | Glass refresh experiment | CLOCK_GLASS_REFRESH=1 during clock staging rebinds glass on visible frames once per window reveal. Only classes3.dex changed. Signed glass-refresh.apk verified. ADB update rejected due to duplicate wallpaper permission with AOD. No deployment or fix confirmed. |
 | 2026-12-12 21:24 | Batch 3 | 6152701268 bytes, 6152441856 logical, verified sparse framing and primary LP checksums. No kernel or GPU changes. |
 | 2026-12-12 21:35 | Batch 3 flash | 9 writes OK, boot complete, SIM 1 loaded, LTE. No QTI crash observed. Xiaomi extension grant verified. Android Bluetooth process crashed on enable, restored OFF. Wake trace 477 Shade frames, 112 buffer stuffing, 2 GPU deadline. SystemUI verify. |
+| 2026-12-12 22:08 | Bluetooth audit | Both base and donor bt APEX contain app/Bluetooth, same APK signer. Shared UID 1002. Role present, 22 requested allowlisted permissions lack explicit grants including MANAGE_USERS. Run scripts/check_bluetooth.py 639a0846. No new deployment. |
