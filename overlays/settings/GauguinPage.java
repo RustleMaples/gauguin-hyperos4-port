@@ -261,7 +261,7 @@ public final class GauguinPage extends PreferenceFragment {
         EditText delay=new EditText(c);delay.setHint("延迟秒数（0 至 3600）");delay.setInputType(2);box.addView(delay);
         EditText battery=new EditText(c);battery.setHint("最低电量 %（选填）");battery.setInputType(2);box.addView(battery);
         EditText temp=new EditText(c);temp.setHint("最高电池温度 °C（选填）");temp.setInputType(8194);box.addView(temp);
-        Spinner action=choices(box,"执行动作","显示提醒","停用调度干预","省电档","均衡档","性能档");
+        Spinner action=choices(box,"执行动作","显示提醒","停用调度干预","省电档","均衡档","性能档","打开定位","关闭定位","打开 NFC","关闭 NFC");
         EditText message=new EditText(c);message.setHint("提醒文字（留空使用规则名）");box.addView(message);
         CheckBox enable=new CheckBox(c);enable.setText("保存后启用此规则");box.addView(enable);
         AlertDialog dialog=new AlertDialog.Builder(c).setTitle("新建规则").setView(sv)
@@ -283,7 +283,7 @@ public final class GauguinPage extends PreferenceFragment {
                     cond.put("minBattery",min);
                 }
                 if(temp.length()>0)cond.put("maxTemp",Double.parseDouble(temp.getText().toString()));
-                if(a==0)act.put("toast",m.isEmpty()?n:m);else act.put("setKprofiles",a-1);
+                if(a==0)act.put("toast",m.isEmpty()?n:m);else if(a<=4)act.put("setKprofiles",a-1);else act.put(a<=6?"locationEnabled":"nfcEnabled",a==5||a==7);
                 JSONObject rule=new JSONObject().put("name",n).put("enabled",enable.isChecked())
                     .put("condition",cond).put("trigger",new String[]{"screenOn","screenOff","frontPkgChanged","batteryCharging","batteryCharging","wifiChanged","wifiChanged","frontPkgChanged"}[e])
                     .put("actions",new JSONArray().put(act));
@@ -302,7 +302,7 @@ public final class GauguinPage extends PreferenceFragment {
                     if(actions.length()<1||actions.length()>16)throw new JSONException("请指定 1 至 16 个动作");
                     for(int i=0;i<actions.length();i++){
                         JSONObject a=actions.getJSONObject(i);
-                        if(a.length()!=1 || !a.keys().next().matches("toast|setKprofiles|setProp|putSetting|forceStop|trimCachedChildren|shell"))
+                        if(a.length()!=1 || !a.keys().next().matches("toast|setKprofiles|setProp|putSetting|forceStop|trimCachedChildren|locationEnabled|nfcEnabled|shell"))
                             throw new JSONException("不支持的动作");
                     }
         int delay=j.optInt("delayMs",0);
@@ -353,10 +353,6 @@ public final class GauguinPage extends PreferenceFragment {
         if(!"com.android.settings".equals(Application.getProcessName()))return;
         try {
             JSONArray rules=new JSONArray();
-            int auto=Settings.Secure.getInt(c.getContentResolver(),"gauguin_auto",0);
-            if(auto>=1&&auto<=4)for(String event:new String[]{"frontPkgChanged","screenOn","screenOff","batteryCharging"})
-                rules.put(new JSONObject().put("name","自动调度 · "+event).put("enabled",true).put("trigger",event)
-                    .put("actions",new JSONArray().put(new JSONObject().put("adaptive",auto))).toString());
             for(Object v:store(c).getAll().values()){
                 JSONObject j=new JSONObject(v.toString());
                 if(j.getBoolean("enabled"))rules.put(v.toString());

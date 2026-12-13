@@ -92,3 +92,9 @@ Game mode attempts priority -2 for up to four normal priority game threads, rest
 Supersedes previous candidate. Flashed all nine pieces of HyperTi-4.0-B7-super.img SHA256 d531fffb64b5b1d0dc19a84311157ca3667aa0be5f9034027479e621f94b8263. Both installed binary hashes verified. LTE, NFC service, Bluetooth ON with listed grants and stable ATFWD PID. No observed Xiaomi Bluetooth crash after switching from Batch 2. Android framework enumerated 8 cameras and 39 sensors. Existing user policy 1 republished after the config lost its four adaptive rules. Recheck after mode changes. Seven entries loaded and kp_mode 1. Two early init aborts remain.
 
 MIUIX mode dropdown. Balanced samples /proc/stat every three seconds while interactive with 65/35 percent thresholds. Game attempts taskset on two eligible threads with full masks. Permissions and actual game performance unverified. B7 Perfetto trace 8 seconds USB powered. Do not use the Batch 2 trace for power comparisons. No clock modifications. Still need physical tests and full legacy rule compatibility.
+
+## HyperTi B7 · 2026-12-13 09:40
+
+Current B7 image SHA256 e0c50fceca6595e2550ac9510bfe8a701e21c1d73bd929f3456213ddffc722d4 supersedes d531fffb. All nine pieces flashed. Both installed hashes match. The server reads gauguin_auto directly and drops stale generated rules. Manual and saver switch verified 7 to 3 to 7 entries. LTE, Bluetooth ON and stable ATFWD. Added location and NFC actions and cleanup history. Extra templates disabled by default. Exit templates trigger on foreground changes.
+
+Before this flash the NFC shell command crashed NQNfcNci twice due to missing NfcShellCommand. Use dumpsys nfc only. No NFC tag or headset available. Camera2 probe reported error 4 on both cameras, GPS timed out and location was restored off. Early init aborts persist. No claim of energy or gaming gains.

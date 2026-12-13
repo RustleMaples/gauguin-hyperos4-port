@@ -39,6 +39,15 @@ public final class GauguinProfiles {
                             JSONObject rule=new JSONObject(config.getString(i));
                             if(rule.getBoolean("enabled"))list.add(rule);
                         }
+                        int policy=Settings.Secure.getInt(cr,"gauguin_auto",0);
+                        list.removeIf(rule->{
+                            JSONArray actions=rule.optJSONArray("actions");
+                            return actions!=null&&actions.optJSONObject(0)!=null&&actions.optJSONObject(0).has("adaptive");
+                        });
+                        if(policy>=1&&policy<=4)
+                            for(String event:new String[]{"frontPkgChanged","screenOn","screenOff","batteryCharging"})
+                                list.add(0,new JSONObject().put("enabled",true).put("trigger",event)
+                                    .put("name","自动调度 · "+event).put("actions",new JSONArray().put(new JSONObject().put("adaptive",policy))));
                         state="待机 · 暂无已启用规则";
                         if(!list.isEmpty()){
                             active=new Engine(app,list);
@@ -55,6 +64,7 @@ public final class GauguinProfiles {
         };
         app.getContentResolver().registerContentObserver(Settings.Secure.getUriFor(KEY),false,observer);
         app.getContentResolver().registerContentObserver(Settings.Secure.getUriFor(RULES),false,observer);
+        cr.registerContentObserver(Settings.Secure.getUriFor("gauguin_auto"),false,observer);
         android.database.ContentObserver kp=new android.database.ContentObserver(h){
             public void onChange(boolean self){
                 try{
@@ -313,14 +323,14 @@ public final class GauguinProfiles {
                     try{
                         if(!running||!owner()||!matches(r,true))return;
                         JSONArray a=r.getJSONArray("actions");
-                        for(int i=0;i<Math.min(16,a.length());i++)act(a.getJSONObject(i));
+                        for(int i=0;i<Math.min(16,a.length());i++)act(a.getJSONObject(i),r);
                         if(!a.getJSONObject(0).has("adaptive"))record(r,"已调度");
-                    }catch(Throwable e){record(r,e.getClass().getSimpleName());}
+                    }catch(Throwable e){record(r,e.getClass().getSimpleName()+" "+String.valueOf(e.getMessage()));}
                 };
                 int delay=r.optInt("delayMs",0);
                 if(delay>0){pending.put(r,job);main.postDelayed(job,Math.min(3600000,delay));}
                 else job.run();
-            }catch(Throwable e){record(r,e.getClass().getSimpleName());}
+            }catch(Throwable e){record(r,e.getClass().getSimpleName()+" "+String.valueOf(e.getMessage()));}
         }
         boolean matches(JSONObject r,boolean dispatched)throws Exception{
             JSONObject cond=r.optJSONObject("condition");
@@ -344,24 +354,28 @@ public final class GauguinProfiles {
             return true;
         }
         final Map<String,Runnable> trims=new HashMap<>();
-        void trim(String pkg){
-            if(!running || !owner() || pkg.equals(front))return;
+        void trim(String pkg,JSONObject rule){
+            if(!running || !owner())return;
+            if(pkg.equals(front)){record(rule,"跳过 · 应用在前台");return;}
             try{
                 android.content.pm.ApplicationInfo info=app.getPackageManager().getApplicationInfo(pkg,0);
                 if((info.flags&1)!=0 || info.uid<10000 || info.uid>=100000)return;
                 ActivityManager am=app.getSystemService(ActivityManager.class);
                 List<ActivityManager.RunningAppProcessInfo> processes=am.getRunningAppProcesses();
-                if(processes==null)return;
+                if(processes==null){record(rule,"无可清理进程");return;}
+                int requested=0;
                 for(ActivityManager.RunningAppProcessInfo p:processes){
                     if(p.uid!=info.uid || p.importance<ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED
                         || !p.processName.startsWith(pkg+":") || p.processName.endsWith(":ijkservice") || p.processName.endsWith(":push") || p.processName.matches(".*:(MSF|video|mini.*)"))continue;
                     ActivityManager.class.getMethod("killApplicationProcess",String.class,int.class)
-                        .invoke(am,p.processName,p.uid);
+                        .invoke(am,p.processName,p.uid);requested++;
                 }
-            }catch(android.content.pm.PackageManager.NameNotFoundException ignored){
-            }catch(Throwable e){android.util.Log.e("Gauguin","trim",e);}
+                record(rule,"已请求清理 "+requested+" 个缓存子进程");
+            }catch(android.content.pm.PackageManager.NameNotFoundException ignored){record(rule,"应用未安装");
+            }catch(Throwable e){record(rule,"清理失败 "+e.getClass().getSimpleName());}
         }
-        void act(JSONObject a)throws Exception{
+        void act(JSONObject a)throws Exception{act(a,a);}
+        void act(JSONObject a,JSONObject rule)throws Exception{
             if(a.has("toast"))msg(app,a.getString("toast"));
             else if(a.has("adaptive")){
                 PowerManager pm=app.getSystemService(PowerManager.class);
@@ -383,13 +397,24 @@ public final class GauguinProfiles {
                 String v=String.valueOf(target);
                 if(!read(KP).equals(v)){mode(v);publishMode(app);}
             }
+            else if(a.has("locationEnabled")){
+                android.location.LocationManager lm=app.getSystemService(android.location.LocationManager.class);
+                android.location.LocationManager.class.getMethod("setLocationEnabledForUser",boolean.class,UserHandle.class)
+                    .invoke(lm,a.getBoolean("locationEnabled"),UserHandle.getUserHandleForUid(1000));
+            }else if(a.has("nfcEnabled")){
+                android.nfc.NfcAdapter nfc=android.nfc.NfcAdapter.getDefaultAdapter(app);
+                if(nfc==null)throw new IllegalStateException("无 NFC 适配器");
+                boolean on=a.getBoolean("nfcEnabled");
+                if(nfc.isEnabled()!=on&&!Boolean.TRUE.equals(android.nfc.NfcAdapter.class.getMethod(on?"enable":"disable").invoke(nfc)))
+                    throw new IllegalStateException("NFC 未接受请求");
+            }
             else if(a.has("setKprofiles")){mode(a.getString("setKprofiles"));publishMode(app);}
             else if(a.has("trimCachedChildren")){
                 JSONArray params=a.getJSONArray("trimCachedChildren");
                 String pkg=params.getString(0);
                 int delay=params.getInt(1);
                 if(delay<1000||delay>3600000)throw new IllegalArgumentException("delay");
-                Runnable task=()->{trims.remove(pkg);trim(pkg);};
+                Runnable task=()->{trims.remove(pkg);trim(pkg,rule);};
                 Runnable old=trims.put(pkg,task);
                 if(old!=null)main.removeCallbacks(old);
                 main.postDelayed(task,delay);
