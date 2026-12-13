@@ -50,6 +50,9 @@ def rebuild(name):
               '    const-string/jumbo v0, "gauguin_allow_third_party_theme"\n    const/4 v1, 1\n    invoke-static {p1, v0, v1}, '+helper+'->getSecureInt(Landroid/content/Context;Ljava/lang/String;I)I\n    move-result v0\n    if-ne v0, v1, :stock_theme\n    return-void\n    :stock_theme\n')
     if name=='Settings':
         sm=tree/'smali_classes3'
+        patch(sm/'com/android/settings/device/MiuiVersionCard.smali',
+              '    invoke-direct {p0}, Lcom/android/settings/device/MiuiVersionCard;->setLogoBlur()V',
+              '\n    iget-object v0, p0, Lcom/android/settings/device/MiuiVersionCard;->mIconImageView:Landroid/widget/ImageView;\n    invoke-static {v0}, Lcom/android/settings/GauguinPage;->brand(Landroid/widget/ImageView;)V\n', after=True)
         patch(sm/'com/android/settings/personal/OtherPersonalSettings.smali',
               '    .line 98\n    invoke-virtual {p0}, Lcom/android/settings/SettingsPreferenceFragment;->hasRecommendLayout()Z',
               '    invoke-virtual {p0}, Landroidx/preference/PreferenceFragmentCompat;->getPreferenceScreen()Landroidx/preference/PreferenceScreen;\n    move-result-object v0\n    invoke-static {v0}, Lcom/android/settings/GauguinPage;->attach(Landroidx/preference/PreferenceScreen;)V\n')

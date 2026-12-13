@@ -74,3 +74,9 @@ ATFWD previously exited every 5 seconds on gettid. Added only gettid to its poli
 Open items include two early init child aborts, physical peripheral tests, comparative power and frame traces, full Thanox compatibility. No lockscreen changes.
 
 NFC framework service appeared after first unlock. Camera reports eight devices, sensor service reports 39 sensors and GPS provider is present. Screen relocked before page interaction. The default launcher is com.miui.home. Compilation returned success without a visible dexopt status for this package.
+
+## HyperTi 4.0 Titanium Edition · 2026-12-13
+
+Batch 4 base with system_ext rebuilt and verified. HyperTi-4.0-gauguin-super.img SHA256 60a8b72735c51611358999e96f907675f362cb2631cd603090b2a5c6f57425ec. Nine fastboot writes completed. MiuiVersionCard uses GauguinPage.brand after stock blur setup. Verified on device in light mode with original OS build visible. Added confirmed rule deletion and event-driven thermal, battery and saver updates for adaptive KProfiles. Seven entries loaded after boot. LTE and NFC service present. Bluetooth configured off with all requested listed grants present.
+
+Previous boot had 8h10 screen off with 6m20 awake and 975 mAh reported drain. Attribution incomplete. ATFWD PID unchanged overnight. Early init child aborts still reproduced. Remaining scope includes full Thanox parity, game thread scheduling, frame and energy comparisons, dark theme and physical peripheral tests.

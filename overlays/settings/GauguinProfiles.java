@@ -111,6 +111,12 @@ public final class GauguinProfiles {
         }
         final List<JSONObject> rules;
         final boolean watch;
+        PowerManager.OnThermalStatusChangedListener thermal;
+        JSONObject adaptive;
+        void reconsider(){
+            if(!running || adaptive==null || !owner())return;
+            try{act(adaptive);}catch(Throwable t){android.util.Log.e("Gauguin","adaptive",t);}
+        }
         final TaskStackListener listener=new TaskStackListener(){
             public void onTaskStackChanged(){queue();}
             public void onTaskMovedToFront(ActivityManager.RunningTaskInfo task){queue();}
@@ -143,12 +149,25 @@ public final class GauguinProfiles {
                     android.net.NetworkInfo n=c.getSystemService(android.net.ConnectivityManager.class).getNetworkInfo(1);
                     wifi=n!=null&&n.isConnected();
                 }
+                for(JSONObject r:list){
+                    JSONArray actions=r.optJSONArray("actions");
+                    if(actions==null||actions.optJSONObject(0)==null||!actions.optJSONObject(0).has("adaptive"))continue;
+                    adaptive=actions.optJSONObject(0);
+                    f.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
+                    f.addAction(Intent.ACTION_BATTERY_LOW);
+                    f.addAction(Intent.ACTION_BATTERY_OKAY);
+                    thermal=status->reconsider();
+                    try{c.getSystemService(PowerManager.class).addThermalStatusListener(main::post,thermal);}
+                    catch(Throwable t){thermal=null;android.util.Log.w("Gauguin","thermal listener",t);}
+                    break;
+                }
                 if(f.countActions()>0)c.registerReceiver(this,f,null,main,Context.RECEIVER_NOT_EXPORTED);
                 if(watch){ActivityTaskManager.getInstance().registerTaskStackListener(listener);queue();}
             }catch(Throwable t){close();throw t;}
         }
         void close(){
             running=false;
+            if(thermal!=null)try{app.getSystemService(PowerManager.class).removeThermalStatusListener(thermal);}catch(Throwable ignored){}
             try{app.unregisterReceiver(this);}catch(Throwable ignored){}
             try{if(watch)ActivityTaskManager.getInstance().unregisterTaskStackListener(listener);}catch(Throwable ignored){}
             main.removeCallbacksAndMessages(null);worker.quitSafely();
@@ -161,6 +180,9 @@ public final class GauguinProfiles {
                         if(n!=null && (n.isConnected()||n.getState()==android.net.NetworkInfo.State.DISCONNECTED)
                                 && wifi!=n.isConnected()){wifi=n.isConnected();fire("wifiChanged");}
                         break;
+                    case PowerManager.ACTION_POWER_SAVE_MODE_CHANGED:
+                    case Intent.ACTION_BATTERY_LOW:
+                    case Intent.ACTION_BATTERY_OKAY:reconsider();break;
                     case Intent.ACTION_SCREEN_ON:fire("screenOn");if(watch)queue();break;
                     case Intent.ACTION_SCREEN_OFF:fire("screenOff");break;
                     default:charging=Intent.ACTION_POWER_CONNECTED.equals(i.getAction());fire("batteryCharging");
@@ -243,7 +265,7 @@ public final class GauguinProfiles {
                 int policy=a.getInt("adaptive");
                 int level=app.getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
                 int target=2;
-                if(!pm.isInteractive()||level<15||pm.isPowerSaveMode()||policy==1)target=1;
+                if(!pm.isInteractive()||level<=15||pm.isPowerSaveMode()||policy==1)target=1;
                 else if(pm.getCurrentThermalStatus()<PowerManager.THERMAL_STATUS_MODERATE){
                     if(policy==3 && ("com.miui.home".equals(front)||"com.android.systemui".equals(front)))target=3;
                     if(policy==4 && !front.isEmpty())try{
@@ -258,7 +280,8 @@ public final class GauguinProfiles {
                 JSONArray params=a.getJSONArray("trimCachedChildren");
                 String pkg=params.getString(0);
                 int delay=params.getInt(1);
-                if(delay>=1000 && delay<=60000)main.postDelayed(()->trim(pkg),delay);
+                if(delay<1000||delay>60000)throw new IllegalArgumentException("delay");
+                main.postDelayed(()->{try{trim(pkg);}catch(Throwable t){android.util.Log.e("Gauguin","trim",t);}},delay);
             }else if(a.has("forceStop")){
                 String pkg=a.getString("forceStop");
                 if(!pkg.equals(app.getPackageName()) && (app.getPackageManager().getApplicationInfo(pkg,0).flags&1)==0)

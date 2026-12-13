@@ -1,6 +1,7 @@
 package com.android.settings;
 
 import android.app.*;
+import android.graphics.*;
 import android.content.*;
 import android.os.*;
 import android.provider.Settings;
@@ -23,6 +24,34 @@ public final class GauguinPage extends PreferenceFragment {
     Context c;
     PreferenceScreen screen;
 
+    public static void brand(ImageView icon){
+        if(icon==null)return;
+        boolean dark=(icon.getResources().getConfiguration().uiMode&48)==32;
+        Bitmap bmp=Bitmap.createBitmap(1200,260,Bitmap.Config.ARGB_8888);
+        Canvas canvas=new Canvas(bmp);
+        Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
+        pen.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));
+        pen.setTextSize(178);
+        pen.setLetterSpacing(-0.045f);
+        int ink=dark?0xfff2f6ff:0xff162036;
+        pen.setColor(ink);
+        float x=(1200-pen.measureText("HyperTi"))/2;
+        canvas.drawText("Hyper",x,148,pen);
+        x+=pen.measureText("Hyper");
+        pen.setShader(new LinearGradient(x,18,x+140,148,dark?0xffecf5ff:0xff75869d,
+                dark?0xff6abaff:0xff1774dc,Shader.TileMode.CLAMP));
+        canvas.drawText("Ti",x,148,pen);
+        pen.setShader(null);
+        pen.setTextSize(43);
+        pen.setLetterSpacing(0.1f);
+        pen.setTextAlign(Paint.Align.CENTER);
+        canvas.drawText("4.0  ·  Titanium Edition",600,240,pen);
+        icon.setBackground(null);
+        icon.setImageTintList(null);
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        icon.setImageBitmap(bmp);
+        icon.setContentDescription("HyperTi 4.0 Titanium Edition");
+    }
     public static void attach(PreferenceScreen parent){
         if(parent==null)return;
         TextPreference row=new TextPreference(parent.getContext());
@@ -177,6 +206,7 @@ public final class GauguinPage extends PreferenceFragment {
                     catch(Exception ex){return false;}
                 });
                 row("编辑 "+name,j.getString("trigger"),id,raw);
+
             } catch(Exception e){msg(c,e.toString());}
         }
         File[] files=DIR.listFiles(f->f.isFile() && f.getName().endsWith(".json"));
@@ -254,11 +284,22 @@ public final class GauguinPage extends PreferenceFragment {
             input.setMaxLines(16);
             try {input.setText(new JSONObject(id==null?raw:store(c).getString(id,raw)).toString(2));}
             catch(Exception e){input.setText(raw);}
-            AlertDialog dlg=new AlertDialog.Builder(c).setTitle(title).setView(input)
+            LinearLayout editorBox=new LinearLayout(c);editorBox.setOrientation(LinearLayout.VERTICAL);
+            editorBox.addView(input,-1,-2);
+            AlertDialog dlg=new AlertDialog.Builder(c).setTitle(title).setView(editorBox)
                 .setNegativeButton("取消",null).setPositiveButton("保存",null).create();
             dlg.setButton(-3,"格式化",(DialogInterface.OnClickListener)null);
             dlg.show();
             dlg.getButton(-3).setOnClickListener(v->{try{input.setText(new JSONObject(input.getText().toString()).toString(2));}catch(Exception e){input.setError(e.getMessage());}});
+            if(id!=null){
+                Button remove=new Button(c);
+                remove.setText("删除此规则");
+                remove.setOnClickListener(v->new AlertDialog.Builder(c).setTitle("删除此规则？")
+                    .setNegativeButton("取消",null).setPositiveButton("删除",(d,i)->{
+                        store(c).edit().remove(id).apply();start(c);dlg.dismiss();onCreatePreferences(null,null);
+                    }).show());
+                editorBox.addView(remove);
+            }
             dlg.getButton(-1).setOnClickListener(view->{
                 try {
                     JSONObject j=new JSONObject(input.getText().toString());
