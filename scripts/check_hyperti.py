@@ -16,7 +16,7 @@ checks = {
     "Settings": ("sha256sum /system_ext/priv-app/Settings/Settings.apk",
                  "d6e17dae7d7185484a770d420954f9507f4191b4e0d187fbc59a602e45f226e5"),
     "profiles": ("sha256sum /system_ext/framework/miui-services.jar",
-                 "be508e6717ce6abd84a57ba0cf5017bfc55f8f8611b77e2a76ed96c274c9260a"),
+                 "7601be42ce0ae4a95b7afd1650a96aa854f92237509c06c56491da7ef4d5024d"),
     "phone": ("service check phone", "Service phone: found"),
     "Bluetooth": ("service check bluetooth_manager", "Service bluetooth_manager: found"),
     "NFC after unlock": ("service check nfc", "Service nfc: found"),

@@ -15,3 +15,6 @@ ro.miui.ai_preload.enable=false
 persist.vendor.accelerate.charge=true
 ro.vendor.mi.charge.accelerate=true
 persist.sys.gps.lpp=2
+
+# Disable HWUI texture optimize (reduce SystemUI/Skia Vulkan jank spikes; keep global Vulkan)
+persist.sys.hwui.enable_texture_optimize=false

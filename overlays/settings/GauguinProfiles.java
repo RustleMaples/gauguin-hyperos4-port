@@ -137,8 +137,8 @@ public final class GauguinProfiles {
                     long rest=Long.parseLong(a[4])+Long.parseLong(a[5]);
                     if(ticks>0&&sum>ticks){
                         load=(int)Math.max(0,Math.min(100,100-100*(rest-idle)/(sum-ticks)));
-                        busy=load>=(busy?35:65);
-                        reconsider();
+                        boolean nextBusy=load>=(busy?35:65);
+                        if(nextBusy!=busy){busy=nextBusy;reconsider();}
                     }
                     ticks=sum;idle=rest;
                     if(running)main.postDelayed(this,3000);
@@ -157,9 +157,10 @@ public final class GauguinProfiles {
         boolean affinity(int tid,int mask){
             try{
                 java.lang.Process p=new ProcessBuilder("/system/bin/taskset","-p",Integer.toHexString(mask),String.valueOf(tid)).redirectErrorStream(true).start();
-                if(!p.waitFor(200,java.util.concurrent.TimeUnit.MILLISECONDS)){p.destroyForcibly();return false;}
-                return p.exitValue()==0;
-            }catch(Exception e){return false;}
+                if(!p.waitFor(200,java.util.concurrent.TimeUnit.MILLISECONDS)){p.destroyForcibly();android.util.Log.w("Gauguin","taskset timeout tid="+tid+" mask="+Integer.toHexString(mask));return false;}
+                if(p.exitValue()!=0){android.util.Log.w("Gauguin","taskset failed tid="+tid+" mask="+Integer.toHexString(mask)+" rc="+p.exitValue());return false;}
+                return true;
+            }catch(Exception e){android.util.Log.w("Gauguin","taskset error tid="+tid,e);return false;}
         }
         int allowed(int tid)throws Exception{
             for(String line:read(new File("/proc/"+tid+"/status")).split("\n"))
@@ -171,9 +172,13 @@ public final class GauguinProfiles {
             android.system.StructStat stat=android.system.Os.stat("/proc/"+tid);
             if(stat.st_uid!=gameUid)return;
             Pin pin=new Pin();pin.uid=gameUid;pin.inode=stat.st_ino;pin.mask=255;
-            if(affinity(tid,0xf0))pins.put(tid,pin);
+            if(affinity(tid,0xc0))pins.put(tid,pin);
         }
-        final Map<Integer,Integer> boosted=new HashMap<>();
+        static final class Boost{
+            int uid,prio;
+            long inode;
+        }
+        final Map<Integer,Boost> boosted=new HashMap<>();
         int gameUid=-1;
         final Runnable scan=this::boostGame;
         synchronized void boostGame(){
@@ -186,14 +191,19 @@ public final class GauguinProfiles {
                     File[] tasks=new File("/proc/"+p.pid+"/task").listFiles();
                     if(tasks==null)continue;
                     for(File t:tasks)try{
-                        if(boosted.size()>=4)break;
+                        if(boosted.size()>=4&&pins.size()>=2)break;
                         int tid=Integer.parseInt(t.getName());
                         if(tid!=p.pid&&!read(new File(t,"comm")).matches("UnityMain|UnityGfxDeviceW|RenderThread|RHIThread|GameThread"))continue;
                         if(tid!=p.pid&&running)pin(tid);
-                        int old=android.os.Process.getThreadPriority(tid);
-                        if(old!=0||!running||android.system.Os.stat("/proc/"+tid).st_uid!=gameUid)continue;
-                        android.os.Process.setThreadPriority(tid,-2);
-                        boosted.put(tid,old);
+                        if(boosted.size()<4&&!boosted.containsKey(tid)){
+                            int old=android.os.Process.getThreadPriority(tid);
+                            android.system.StructStat st=android.system.Os.stat("/proc/"+tid);
+                            if(old==0&&running&&st.st_uid==gameUid){
+                                Boost b=new Boost();b.uid=gameUid;b.prio=old;b.inode=st.st_ino;
+                                android.os.Process.setThreadPriority(tid,-2);
+                                boosted.put(tid,b);
+                            }
+                        }
                     }catch(Exception ignored){}
                 }
             }catch(Throwable e){android.util.Log.w("Gauguin","game",e);}
@@ -201,15 +211,16 @@ public final class GauguinProfiles {
         synchronized void game(int uid){
             if(uid==gameUid)return;
             main.removeCallbacks(scan);
-            for(Map.Entry<Integer,Integer> e:boosted.entrySet())try{
-                int tid=e.getKey();
-                if(android.system.Os.stat("/proc/"+tid).st_uid==gameUid&&android.os.Process.getThreadPriority(tid)==-2)
-                    android.os.Process.setThreadPriority(tid,e.getValue());
+            for(Map.Entry<Integer,Boost> e:boosted.entrySet())try{
+                int tid=e.getKey();Boost b=e.getValue();
+                android.system.StructStat st=android.system.Os.stat("/proc/"+tid);
+                if(st.st_uid==b.uid&&st.st_ino==b.inode&&android.os.Process.getThreadPriority(tid)==-2)
+                    android.os.Process.setThreadPriority(tid,b.prio);
             }catch(Exception ignored){}
             for(Map.Entry<Integer,Pin> e:pins.entrySet())try{
                 int tid=e.getKey();Pin pin=e.getValue();
                 android.system.StructStat st=android.system.Os.stat("/proc/"+tid);
-                if(st.st_uid==pin.uid&&st.st_ino==pin.inode&&allowed(tid)==0xf0)affinity(tid,pin.mask);
+                if(st.st_uid==pin.uid&&st.st_ino==pin.inode&&allowed(tid)==0xc0)affinity(tid,pin.mask);
             }catch(Exception ignored){}
             pins.clear();
             boosted.clear();gameUid=uid;
@@ -276,7 +287,11 @@ public final class GauguinProfiles {
             if(thermal!=null)try{app.getSystemService(PowerManager.class).removeThermalStatusListener(thermal);}catch(Throwable ignored){}
             try{app.unregisterReceiver(this);}catch(Throwable ignored){}
             try{if(watch)ActivityTaskManager.getInstance().unregisterTaskStackListener(listener);}catch(Throwable ignored){}
-            main.removeCallbacksAndMessages(null);main.post(()->game(-1));worker.quitSafely();
+            java.util.concurrent.CountDownLatch latch=new java.util.concurrent.CountDownLatch(1);
+            main.removeCallbacksAndMessages(null);
+            main.post(()->{try{game(-1);}finally{latch.countDown();}});
+            try{latch.await(500,java.util.concurrent.TimeUnit.MILLISECONDS);}catch(InterruptedException ignored){}
+            worker.quitSafely();
         }
         public void onReceive(Context c,Intent i){
             try{

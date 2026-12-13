@@ -173,7 +173,6 @@ public final class GauguinPage extends PreferenceFragment {
         policy.setOnPreferenceChangeListener((pref,value)->{
             int i=Integer.parseInt(value.toString());
             if(!Settings.Secure.putInt(c.getContentResolver(),"gauguin_auto",i))return false;
-            if(i==0)Settings.Secure.putString(c.getContentResolver(),"gauguin_kp_request","2:"+SystemClock.elapsedRealtime());
             start(c);policy.setSummary(details[i]);return true;
         });
         TextPreference share=new TextPreference(c);

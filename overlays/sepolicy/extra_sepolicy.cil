@@ -3,3 +3,8 @@
 ; Example (TcmReceiver / MiCharge):
 ; (dontaudit platform_app_36 vendor_dpmtcm_socket (sock_file (write)))
 ; (dontaudit system_app hal_micharge_hwservice (service_manager (find)))
+
+; HyperTi B8 (applied to vendor/etc/selinux/vendor_sepolicy.cil, verified with Android secilc -c 31)
+(allow system_suspend_server vendor_sysfs_battery_supply (dir (getattr open read search)))
+(allow system_suspend_server vendor_sysfs_battery_supply (file (getattr open read)))
+(allow system_server_30_0 vendor_display_notch_prop_30_0 (file (getattr map open read)))

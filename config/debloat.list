@@ -39,3 +39,4 @@ product/data-app/MIUIVirtualSim
 product/data-app/MIGalleryLockscreen
 product/data-app/MIUINewHome_Removable
 product/data-app/wps-lite
+product/etc/init/init.miui.opconfig.rc

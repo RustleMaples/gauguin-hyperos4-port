@@ -108,3 +108,15 @@ Post-unlock checks passed for installed hashes, NFC service, Bluetooth ON, LTE a
 - 输入加速转省电时保留旧定时回收，避免最低频率残留。按共享调频策略刷新，8 核在线时每轮从 8 次降至 2 次。KProfiles 读取统一快照。降低充电调试日志频率，未改充电参数、ZRAM 或 mi_metis。USB 下曾出现约 2500 轮重复 AICL 日志，仍须排查实际重复工作。验证切档后频率回落、Perfetto 帧时间、离电待机和充电稳定性。
 - 本轮 ROM 只写交接。全局 HWUI 优先 Vulkan，不混用应用白名单。抖音识图绿条、酷安和 B 站闪黑偶发。酷安确认 Skia Vulkan，样本未见 GPU fault。先固定调度和负载，分别测试全局 Vulkan 与 OpenGL，再单独排查局部重绘和纹理优化。未切换渲染器。
 - 平板离线快照 f8b124f，先拉取 Port main。Aether OptExt 1127 保持禁用，历史 eBPF 已工作，勿与 Ti 游戏绑核叠加。新内核性能及功耗尚无实测结论。
+
+## 2026-12-13 · HyperTi B8 平板优化打包
+- **内核验证**：`gauguin-kernel` `hyperos4-bakasu` Run `#65`（commit `2d537aaedf68375049d852aaabf0e8a0536fa12a`，`gauguin-HyperOS4-BakaSU-bakasu-65-2d537aa.zip`）已刷入实机验证：`uname -r`=`4.19.325-cip137-st21-perf-g2d537aaedf68-dirty`，`batt_verify`/`charge_pump_master` 正常、充电与背光刷屏消除、GPU 频压及 `scene-daemon`/`aether-optext` 均未改。
+- **B8 镜像产出**：基于未改动回滚底包 `/sdcard/AntigravityWorkspace/HyperTi-B7-f8b124f/images/HyperTi-4.0-B7-super.img`（SHA256 `e0c50fceca6595e2550ac9510bfe8a701e21c1d73bd929f3456213ddffc722d4`），使用 `scripts/splice_super.py` 生成 `/root/HyperTi-4.0-B8-super.img`（`6,152,713,544` B，SHA256 `104b1e0fbcb364bbf02d4260397b091feff0cd30a8a74a92ff2d0737a5af0562`，`check_gauguin_super.py` 通过）。
+- **`system_ext.img`**（`838,295,552` / `838,819,840` B，SHA256 `dd02e5b49c4cc27d517c0d35dba14e68fdbf3a724eb03d4153f5bbc4c4ae12a4`，`fsck.erofs` 与 `0` 元数据差异通过）：
+  - 修复 `GauguinProfiles.java` 5 项缺陷并仅重编 `miui-services.jar` `classes3.dex`（`30,460` B，4 字节对齐），新 `miui-services.jar` SHA256 `7601be42ce0ae4a95b7afd1650a96aa854f92237509c06c56491da7ef4d5024d`。
+  - 修复 `GauguinPage.java` `gauguin_kp_request` `"2:"` 覆盖逻辑（仅同步 Git，因无私签密钥保持 `Settings.apk` `d6e17dae...` 原样未改）。
+- **`vendor.img`**（`957,878,272` / `959,074,304` B，SHA256 `f4b9f4082d5bc63a582c5f333aee844acb2bbd0caa2777c784ad553a52362c29`，`fsck.erofs` 与 `0` 元数据差异通过）：
+  - `etc/gps.conf` 切换中国 NTP（`ntp.ntsc.ac.cn`/`ntp.aliyun.com`/`cn.pool.ntp.org`）、修复 `XTRA_CA_PATH=/system/etc/security/cacerts` 并启用 `SUPL_HOST=supl.qxwz.com` / `SUPL_PORT=7275`。
+  - `etc/selinux/vendor_sepolicy.cil` 新增 `system_suspend_server` 读取 `vendor_sysfs_battery_supply`（dir/file）与 `system_server_30_0` 读取 `vendor_display_notch_prop_30_0`（file）规则；实机 `/system/bin/secilc -m -M true -G -N -c 31` 编译回读 CIL 通过（`SECILC_RC=0`，`1,599,230` B）。
+- **`product.img`**（`3,082,235,904` / `3,084,775,424` B，SHA256 `e1b203e01d576df1d5992f41e1c32307dede3563710937711f2ca69796aaf452`）：因 `mkfs.erofs 1.7.1 --tar=f` 在 >2 GiB 归档会损坏 `/etc/NOTICE.xml.gz`，改用目录模式 `-zlz4hc,9 --file-contexts` 重打包，移除 `etc/init/init.miui.opconfig.rc` 并置 `persist.sys.hwui.enable_texture_optimize=false`（`ro.hwui.use_vulkan` 保持不变），通过 `fsck.erofs -p`、全流 `--extract` 及 `1,668` 条目属性/上下文审计。
+- **待刷写**：尚未刷入设备，等待用户连接 USB 数据线后确认 `fastboot flash super /root/HyperTi-4.0-B8-super.img`。
