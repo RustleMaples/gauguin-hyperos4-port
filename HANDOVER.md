@@ -100,3 +100,11 @@ Current B7 image SHA256 e0c50fceca6595e2550ac9510bfe8a701e21c1d73bd929f3456213dd
 Before this flash the NFC shell command crashed NQNfcNci twice due to missing NfcShellCommand. Use dumpsys nfc only. No NFC tag or headset available. Camera2 probe reported error 4 on both cameras, GPS timed out and location was restored off. Early init aborts persist. No claim of energy or gaming gains.
 
 Post-unlock checks passed for installed hashes, NFC service, Bluetooth ON, LTE and seven entries. Stock camera preview produced 49 frames on camera 3. Camera 1 connected briefly without verified frames. GPS remains off after test. No captured images or coordinates retained.
+
+## 2026-12-13 · HyperTi B7 平板接手
+
+手机仍运行 eebed131b。内核 hyperos4-bakasu 分支已推送 [7cdda3994](https://github.com/RustleMaples/android_kernel_xiaomi_gauguin/commit/7cdda3994f80bc92d39be22560fe98a8de31d48b)。[Actions #64](https://github.com/RustleMaples/android_kernel_xiaomi_gauguin/actions/runs/49056311140) 交接时正在编译，成功后工作流自动发布 [Release](https://github.com/RustleMaples/android_kernel_xiaomi_gauguin/releases/tag/bakasu-64-7cdda39)。先核对结果和 SHA。未刷机，后续写分区须再次确认。
+
+- 输入加速转省电时保留旧定时回收，避免最低频率残留。按共享调频策略刷新，8 核在线时每轮从 8 次降至 2 次。KProfiles 读取统一快照。降低充电调试日志频率，未改充电参数、ZRAM 或 mi_metis。USB 下曾出现约 2500 轮重复 AICL 日志，仍须排查实际重复工作。验证切档后频率回落、Perfetto 帧时间、离电待机和充电稳定性。
+- 本轮 ROM 只写交接。全局 HWUI 优先 Vulkan，不混用应用白名单。抖音识图绿条、酷安和 B 站闪黑偶发。酷安确认 Skia Vulkan，样本未见 GPU fault。先固定调度和负载，分别测试全局 Vulkan 与 OpenGL，再单独排查局部重绘和纹理优化。未切换渲染器。
+- 平板离线快照 f8b124f，先拉取 Port main。Aether OptExt 1127 保持禁用，历史 eBPF 已工作，勿与 Ti 游戏绑核叠加。新内核性能及功耗尚无实测结论。
