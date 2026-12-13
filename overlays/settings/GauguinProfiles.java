@@ -113,6 +113,41 @@ public final class GauguinProfiles {
         final boolean watch;
         PowerManager.OnThermalStatusChangedListener thermal;
         JSONObject adaptive;
+        final Map<Integer,Integer> boosted=new HashMap<>();
+        int gameUid=-1;
+        final Runnable scan=this::boostGame;
+        synchronized void boostGame(){
+            if(!running || gameUid<0 || !owner())return;
+            try{
+                List<ActivityManager.RunningAppProcessInfo> ps=app.getSystemService(ActivityManager.class).getRunningAppProcesses();
+                if(ps==null)return;
+                for(ActivityManager.RunningAppProcessInfo p:ps){
+                    if(p.uid!=gameUid||!front.equals(p.processName)||p.importance>100)continue;
+                    File[] tasks=new File("/proc/"+p.pid+"/task").listFiles();
+                    if(tasks==null)continue;
+                    for(File t:tasks)try{
+                        if(boosted.size()>=4)break;
+                        int tid=Integer.parseInt(t.getName());
+                        if(tid!=p.pid&&!read(new File(t,"comm")).matches("UnityMain|UnityGfxDeviceW|RenderThread|RHIThread|GameThread"))continue;
+                        int old=android.os.Process.getThreadPriority(tid);
+                        if(old!=0||!running||android.system.Os.stat("/proc/"+tid).st_uid!=gameUid)continue;
+                        android.os.Process.setThreadPriority(tid,-2);
+                        boosted.put(tid,old);
+                    }catch(Exception ignored){}
+                }
+            }catch(Throwable e){android.util.Log.w("Gauguin","game",e);}
+        }
+        synchronized void game(int uid){
+            if(uid==gameUid)return;
+            main.removeCallbacks(scan);
+            for(Map.Entry<Integer,Integer> e:boosted.entrySet())try{
+                int tid=e.getKey();
+                if(android.system.Os.stat("/proc/"+tid).st_uid==gameUid&&android.os.Process.getThreadPriority(tid)==-2)
+                    android.os.Process.setThreadPriority(tid,e.getValue());
+            }catch(Exception ignored){}
+            boosted.clear();gameUid=uid;
+            if(uid>=0 && running){boostGame();main.postDelayed(scan,2500);}
+        }
         void reconsider(){
             if(!running || adaptive==null || !owner())return;
             try{act(adaptive);}catch(Throwable t){android.util.Log.e("Gauguin","adaptive",t);}
@@ -166,7 +201,7 @@ public final class GauguinProfiles {
             }catch(Throwable t){close();throw t;}
         }
         void close(){
-            running=false;
+            running=false;game(-1);
             if(thermal!=null)try{app.getSystemService(PowerManager.class).removeThermalStatusListener(thermal);}catch(Throwable ignored){}
             try{app.unregisterReceiver(this);}catch(Throwable ignored){}
             try{if(watch)ActivityTaskManager.getInstance().unregisterTaskStackListener(listener);}catch(Throwable ignored){}
@@ -194,7 +229,10 @@ public final class GauguinProfiles {
                 List<ActivityManager.RunningTaskInfo> tasks=app.getSystemService(ActivityManager.class).getRunningTasks(1);
                 if(!tasks.isEmpty()&&tasks.get(0).topActivity!=null){
                     String pkg=tasks.get(0).topActivity.getPackageName();
-                    if(!pkg.equals(front)){previous=front;front=pkg;fire("frontPkgChanged");}
+                    if(!pkg.equals(front)){previous=front;front=pkg;
+                        Runnable cancel=trims.remove(pkg);
+                        if(cancel!=null)main.removeCallbacks(cancel);
+                        fire("frontPkgChanged");}
                 }
             }catch(Throwable t){android.util.Log.e("Gauguin","tasks",t);}
         }
@@ -203,13 +241,16 @@ public final class GauguinProfiles {
             for(JSONObject r:rules) try {
                 String trigger=r.getString("trigger");
                 if(!trigger.equals(event) && !(trigger.startsWith("screen")&&event.startsWith("screen")))continue;
+                JSONObject cond=r.optJSONObject("condition");
+                if(cond!=null&&cond.has("from")&&trigger.equals("frontPkgChanged")
+                        &&!front.equals(cond.optString("from"))&&!previous.equals(cond.optString("from")))continue;
                 Runnable last=pending.remove(r);
                 if(last!=null)main.removeCallbacks(last);
-                if(!trigger.equals(event)||!r.getBoolean("enabled")||!matches(r))continue;
+                if(!trigger.equals(event)||!r.getBoolean("enabled")||!matches(r,false))continue;
                 Runnable job=()->{
                     pending.remove(r);
                     try{
-                        if(!running||!owner()||!matches(r))return;
+                        if(!running||!owner()||!matches(r,true))return;
                         JSONArray a=r.getJSONArray("actions");
                         for(int i=0;i<Math.min(16,a.length());i++)act(a.getJSONObject(i));
                         if(!a.getJSONObject(0).has("adaptive"))record(r,"已调度");
@@ -220,14 +261,14 @@ public final class GauguinProfiles {
                 else job.run();
             }catch(Throwable e){record(r,e.getClass().getSimpleName());}
         }
-        boolean matches(JSONObject r)throws Exception{
+        boolean matches(JSONObject r,boolean dispatched)throws Exception{
             JSONObject cond=r.optJSONObject("condition");
             if(cond==null)return true;
             for(Iterator<String> keys=cond.keys();keys.hasNext();){
                 String k=keys.next();
                 switch(k){
                     case "pkg":if(!front.equals(cond.getString(k)))return false;break;
-                    case "from":if(!previous.equals(cond.getString(k)))return false;break;
+                    case "from":if(dispatched?front.equals(cond.getString(k)):!previous.equals(cond.getString(k)))return false;break;
                     case "charging":if(charging!=cond.getBoolean(k))return false;break;
                     case "wifi":if(wifi!=cond.getBoolean(k))return false;break;
                     case "minBattery":
@@ -241,6 +282,7 @@ public final class GauguinProfiles {
             }
             return true;
         }
+        final Map<String,Runnable> trims=new HashMap<>();
         void trim(String pkg){
             if(!running || !owner() || pkg.equals(front))return;
             try{
@@ -251,7 +293,7 @@ public final class GauguinProfiles {
                 if(processes==null)return;
                 for(ActivityManager.RunningAppProcessInfo p:processes){
                     if(p.uid!=info.uid || p.importance<ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED
-                        || !p.processName.startsWith(pkg+":") || p.processName.endsWith(":ijkservice"))continue;
+                        || !p.processName.startsWith(pkg+":") || p.processName.endsWith(":ijkservice") || p.processName.endsWith(":push") || p.processName.matches(".*:(MSF|video|mini.*)"))continue;
                     ActivityManager.class.getMethod("killApplicationProcess",String.class,int.class)
                         .invoke(am,p.processName,p.uid);
                 }
@@ -264,14 +306,18 @@ public final class GauguinProfiles {
                 PowerManager pm=app.getSystemService(PowerManager.class);
                 int policy=a.getInt("adaptive");
                 int level=app.getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
-                int target=2;
+                int target=2,uid=-1;
                 if(!pm.isInteractive()||level<=15||pm.isPowerSaveMode()||policy==1)target=1;
                 else if(pm.getCurrentThermalStatus()<PowerManager.THERMAL_STATUS_MODERATE){
                     if(policy==3 && ("com.miui.home".equals(front)||"com.android.systemui".equals(front)))target=3;
                     if(policy==4 && !front.isEmpty())try{
-                        if(app.getPackageManager().getApplicationInfo(front,0).category==0)target=3;
+                        android.content.pm.ApplicationInfo ai=app.getPackageManager().getApplicationInfo(front,0);
+                        if(ai.category==0||(ai.flags&android.content.pm.ApplicationInfo.FLAG_IS_GAME)!=0){
+                            target=3;if(ai.uid>=10000&&ai.uid<100000)uid=ai.uid;
+                        }
                     }catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
                 }
+                game(uid);
                 String v=String.valueOf(target);
                 if(!read(KP).equals(v)){mode(v);publishMode(app);}
             }
@@ -280,8 +326,11 @@ public final class GauguinProfiles {
                 JSONArray params=a.getJSONArray("trimCachedChildren");
                 String pkg=params.getString(0);
                 int delay=params.getInt(1);
-                if(delay<1000||delay>60000)throw new IllegalArgumentException("delay");
-                main.postDelayed(()->{try{trim(pkg);}catch(Throwable t){android.util.Log.e("Gauguin","trim",t);}},delay);
+                if(delay<1000||delay>3600000)throw new IllegalArgumentException("delay");
+                Runnable task=()->{trims.remove(pkg);trim(pkg);};
+                Runnable old=trims.put(pkg,task);
+                if(old!=null)main.removeCallbacks(old);
+                main.postDelayed(task,delay);
             }else if(a.has("forceStop")){
                 String pkg=a.getString("forceStop");
                 if(!pkg.equals(app.getPackageName()) && (app.getPackageManager().getApplicationInfo(pkg,0).flags&1)==0)

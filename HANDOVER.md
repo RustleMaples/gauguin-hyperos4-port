@@ -80,3 +80,9 @@ NFC framework service appeared after first unlock. Camera reports eight devices,
 Batch 4 base with system_ext rebuilt and verified. HyperTi-4.0-gauguin-super.img SHA256 60a8b72735c51611358999e96f907675f362cb2631cd603090b2a5c6f57425ec. Nine fastboot writes completed. MiuiVersionCard uses GauguinPage.brand after stock blur setup. Verified on device in light mode with original OS build visible. Added confirmed rule deletion and event-driven thermal, battery and saver updates for adaptive KProfiles. Seven entries loaded after boot. LTE and NFC service present. Bluetooth configured off with all requested listed grants present.
 
 Previous boot had 8h10 screen off with 6m20 awake and 975 mAh reported drain. Attribution incomplete. ATFWD PID unchanged overnight. Early init child aborts still reproduced. Remaining scope includes full Thanox parity, game thread scheduling, frame and energy comparisons, dark theme and physical peripheral tests.
+
+## HyperTi B7 candidate · 2026-12-13
+
+Combined Batch 5–7 image HyperTi-4.0-B7-super.img, SHA256 24add51320ace265f10d0956fafe628d4eaf2ac4c7dde32d54c31cd3c3ee812e. Base is the first HyperTi build. Replaced system_ext with 838230016-byte EROFS and verified full sparse partition readback. No flash. Run python scripts/check_hyperti.py SERIAL after first unlock. Before deployment the old build fails both new binary hashes as expected.
+
+Game mode attempts priority -2 for up to four normal priority game threads, restores on exit or thermal fallback. No CPU affinity changes. Added battery and temperature wizard conditions, action validation for imports, delayed exit handling and pending cleanup cancellation on return. Title scales up to 150%. Personal imports remain local. Test rendering, game priorities, hardware and overnight drain after deployment. Two early init SIGABRT entries remain unexplained. Original Thanox expressions are not interpreted.

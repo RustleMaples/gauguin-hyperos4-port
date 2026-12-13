@@ -50,6 +50,13 @@ public final class GauguinPage extends PreferenceFragment {
         icon.setImageTintList(null);
         icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
         icon.setImageBitmap(bmp);
+        icon.post(()->{
+            int w=icon.getWidth(),h=icon.getHeight();
+            if(w<=0||h<=0)return;
+            float factor=Math.min(1.50f,icon.getResources().getDisplayMetrics().widthPixels*0.88f/(Math.min(w,h*1200f/260f)*0.52f));
+            icon.setScaleX(factor);
+            icon.setScaleY(factor);
+        });
         icon.setContentDescription("HyperTi 4.0 Titanium Edition");
     }
     public static void attach(PreferenceScreen parent){
@@ -141,7 +148,7 @@ public final class GauguinPage extends PreferenceFragment {
             Settings.Secure.putString(c.getContentResolver(),"gauguin_kp_request",v+":"+SystemClock.elapsedRealtime());
             return false;
         });
-        group("情景模式");
+        group("情景模式 · Ti Profiles");
         toggle(ENGINE,"启用情景引擎");
         status=new TextPreference(c);
         add(status,"活跃规则");
@@ -155,7 +162,7 @@ public final class GauguinPage extends PreferenceFragment {
             return true;
         });
         TextPreference policy=new TextPreference(c);
-        add(policy,"自动调度（实验）");
+        add(policy,"自动调度 · Ti Engine");
         String[] modes={"手动","省电","均衡","流畅","游戏"};
         policy.setSummary(modes[Math.max(0,Math.min(4,Settings.Secure.getInt(c.getContentResolver(),"gauguin_auto",0)))]+" · 需开启情景引擎");
         policy.setOnPreferenceClickListener(pref->{
@@ -184,7 +191,7 @@ public final class GauguinPage extends PreferenceFragment {
                         SharedPreferences.Editor edit=store(c).edit();
                         for(int n=0;n<all.length();n++){
                             JSONObject j=all.getJSONObject(n);
-                            j.getString("name");j.getString("trigger");j.getJSONArray("actions");
+                            validate(j.put("enabled",false));
                             edit.putString(UUID.randomUUID().toString(),j.put("enabled",false).toString());
                         }
                         edit.apply();onCreatePreferences(null,null);
@@ -248,6 +255,8 @@ public final class GauguinPage extends PreferenceFragment {
             new AlertDialog.Builder(c).setItems(labels,(dlg,i)->pkg.setText(apps.get(labels[i]))).show();
         });
         EditText delay=new EditText(c);delay.setHint("延迟秒数（0 至 3600）");delay.setInputType(2);box.addView(delay);
+        EditText battery=new EditText(c);battery.setHint("最低电量 %（选填）");battery.setInputType(2);box.addView(battery);
+        EditText temp=new EditText(c);temp.setHint("最高电池温度 °C（选填）");temp.setInputType(8194);box.addView(temp);
         Spinner action=choices(box,"执行动作","显示提醒","停用调度干预","省电档","均衡档","性能档");
         EditText message=new EditText(c);message.setHint("提醒文字（留空使用规则名）");box.addView(message);
         CheckBox enable=new CheckBox(c);enable.setText("保存后启用此规则");box.addView(enable);
@@ -264,6 +273,12 @@ public final class GauguinPage extends PreferenceFragment {
                 if(e==7&&pkg.length()==0){pkg.setError("请选择应用");return;}
                 if(e==3||e==4)cond.put("charging",e==3);
                 if(pkg.length()>0)cond.put(e==7?"from":"pkg",pkg.getText().toString().trim());
+                if(battery.length()>0){
+                    int min=Integer.parseInt(battery.getText().toString());
+                    if(min>100){battery.setError("请输入 0 至 100");return;}
+                    cond.put("minBattery",min);
+                }
+                if(temp.length()>0)cond.put("maxTemp",Double.parseDouble(temp.getText().toString()));
                 if(a==0)act.put("toast",m.isEmpty()?n:m);else act.put("setKprofiles",a-1);
                 JSONObject rule=new JSONObject().put("name",n).put("enabled",enable.isChecked())
                     .put("condition",cond).put("trigger",new String[]{"screenOn","screenOff","frontPkgChanged","batteryCharging","batteryCharging","wifiChanged","wifiChanged","frontPkgChanged"}[e])
@@ -274,6 +289,26 @@ public final class GauguinPage extends PreferenceFragment {
                 else{store(c).edit().putString(UUID.randomUUID().toString(),rule.toString()).apply();start(c);onCreatePreferences(null,null);}
             }catch(Exception ex){msg(c,ex.toString());}
         });
+    }
+    static void validate(JSONObject j)throws JSONException{
+                    if(j.getString("name").trim().isEmpty())throw new JSONException("请填写名称"); j.getBoolean("enabled");
+                    if(!j.getString("trigger").matches("screenOn|screenOff|frontPkgChanged|wifiChanged|batteryCharging"))
+                        throw new JSONException("不支持的触发器");
+                    JSONArray actions=j.getJSONArray("actions");
+                    if(actions.length()<1||actions.length()>16)throw new JSONException("请指定 1 至 16 个动作");
+                    for(int i=0;i<actions.length();i++){
+                        JSONObject a=actions.getJSONObject(i);
+                        if(a.length()!=1 || !a.keys().next().matches("toast|setKprofiles|setProp|putSetting|forceStop|trimCachedChildren|shell"))
+                            throw new JSONException("不支持的动作");
+                    }
+        int delay=j.optInt("delayMs",0);
+        if(delay<0||delay>3600000)throw new JSONException("延迟超出范围");
+        JSONObject cond=j.optJSONObject("condition");
+        if(j.has("condition")&&cond==null)throw new JSONException("条件须为 JSON 对象");
+        if(cond!=null)for(Iterator<String> it=cond.keys();it.hasNext();){
+            String k=it.next();
+            if(!k.matches("pkg|from|wifi|charging|minBattery|maxTemp"))throw new JSONException("未知条件 "+k);
+        }
     }
     void editor(String title,String id,String raw){
             EditText input=new EditText(c);
@@ -303,16 +338,7 @@ public final class GauguinPage extends PreferenceFragment {
             dlg.getButton(-1).setOnClickListener(view->{
                 try {
                     JSONObject j=new JSONObject(input.getText().toString());
-                    if(j.getString("name").trim().isEmpty())throw new JSONException("请填写名称"); j.getBoolean("enabled");
-                    if(!j.getString("trigger").matches("screenOn|screenOff|frontPkgChanged|wifiChanged|batteryCharging"))
-                        throw new JSONException("不支持的触发器");
-                    JSONArray actions=j.getJSONArray("actions");
-                    if(actions.length()<1||actions.length()>16)throw new JSONException("请指定 1 至 16 个动作");
-                    for(int i=0;i<actions.length();i++){
-                        JSONObject a=actions.getJSONObject(i);
-                        if(a.length()!=1 || !a.keys().next().matches("toast|setKprofiles|setProp|putSetting|forceStop|trimCachedChildren|shell"))
-                            throw new JSONException("不支持的动作");
-                    }
+                    validate(j);
                     store(c).edit().putString(id==null?UUID.randomUUID().toString():id,j.toString()).apply();
                     start(c);dlg.dismiss();onCreatePreferences(null,null);
                 } catch(Exception e){input.setError(e.getMessage());}
