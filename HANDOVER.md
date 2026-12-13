@@ -98,3 +98,5 @@ MIUIX mode dropdown. Balanced samples /proc/stat every three seconds while inter
 Current B7 image SHA256 e0c50fceca6595e2550ac9510bfe8a701e21c1d73bd929f3456213ddffc722d4 supersedes d531fffb. All nine pieces flashed. Both installed hashes match. The server reads gauguin_auto directly and drops stale generated rules. Manual and saver switch verified 7 to 3 to 7 entries. LTE, Bluetooth ON and stable ATFWD. Added location and NFC actions and cleanup history. Extra templates disabled by default. Exit templates trigger on foreground changes.
 
 Before this flash the NFC shell command crashed NQNfcNci twice due to missing NfcShellCommand. Use dumpsys nfc only. No NFC tag or headset available. Camera2 probe reported error 4 on both cameras, GPS timed out and location was restored off. Early init aborts persist. No claim of energy or gaming gains.
+
+Post-unlock checks passed for installed hashes, NFC service, Bluetooth ON, LTE and seven entries. Stock camera preview produced 49 frames on camera 3. Camera 1 connected briefly without verified frames. GPS remains off after test. No captured images or coordinates retained.
