@@ -161,16 +161,20 @@ public final class GauguinPage extends PreferenceFragment {
             new AlertDialog.Builder(c).setTitle("最近调度记录").setMessage(h==null?"暂无记录":h).setPositiveButton("关闭",null).show();
             return true;
         });
-        TextPreference policy=new TextPreference(c);
-        add(policy,"自动调度 · Ti Engine");
+        DropDownPreference policy=new DropDownPreference(c);
         String[] modes={"手动","省电","均衡","流畅","游戏"};
-        policy.setSummary(modes[Math.max(0,Math.min(4,Settings.Secure.getInt(c.getContentResolver(),"gauguin_auto",0)))]+" · 需开启情景引擎");
-        policy.setOnPreferenceClickListener(pref->{
-            new AlertDialog.Builder(c).setTitle("低电量或熄屏时自动省电").setItems(modes,(dlg,i)->{
-                Settings.Secure.putInt(c.getContentResolver(),"gauguin_auto",i);
-                if(i==0)Settings.Secure.putString(c.getContentResolver(),"gauguin_kp_request","2:"+SystemClock.elapsedRealtime());
-                start(c);policy.setSummary(modes[i]+" · 需开启情景引擎");
-            }).show();return true;
+        policy.setEntries(modes);
+        policy.setEntryValues(new String[]{"0","1","2","3","4"});
+        add(policy,"自动调度 · Ti Engine");
+        int selected=Math.max(0,Math.min(4,Settings.Secure.getInt(c.getContentResolver(),"gauguin_auto",0)));
+        policy.setValue(String.valueOf(selected));
+        String[] details={"手动选择内核档位","使用内核省电档","亮屏时按 CPU 负载切换档位","优先保障前台响应","实验性线程优化，退出游戏时恢复"};
+        policy.setSummary(details[selected]);
+        policy.setOnPreferenceChangeListener((pref,value)->{
+            int i=Integer.parseInt(value.toString());
+            if(!Settings.Secure.putInt(c.getContentResolver(),"gauguin_auto",i))return false;
+            if(i==0)Settings.Secure.putString(c.getContentResolver(),"gauguin_kp_request","2:"+SystemClock.elapsedRealtime());
+            start(c);policy.setSummary(details[i]);return true;
         });
         TextPreference share=new TextPreference(c);
         add(share,"导入或导出规则包");

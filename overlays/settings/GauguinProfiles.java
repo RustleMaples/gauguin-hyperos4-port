@@ -113,6 +113,56 @@ public final class GauguinProfiles {
         final boolean watch;
         PowerManager.OnThermalStatusChangedListener thermal;
         JSONObject adaptive;
+        long ticks,idle;
+        int load=-1;
+        boolean busy;
+        String saved;
+        final Runnable sample=new Runnable(){
+            public void run(){
+                if(!running||adaptive==null||!app.getSystemService(PowerManager.class).isInteractive())return;
+                try(BufferedReader in=new BufferedReader(new FileReader("/proc/stat"))){
+                    String[] a=in.readLine().trim().split(" +");
+                    long sum=0;
+                    for(int i=1;i<=8;i++)sum+=Long.parseLong(a[i]);
+                    long rest=Long.parseLong(a[4])+Long.parseLong(a[5]);
+                    if(ticks>0&&sum>ticks){
+                        load=(int)Math.max(0,Math.min(100,100-100*(rest-idle)/(sum-ticks)));
+                        busy=load>=(busy?35:65);
+                        reconsider();
+                    }
+                    ticks=sum;idle=rest;
+                    if(running)main.postDelayed(this,3000);
+                }catch(Exception e){android.util.Log.w("Gauguin","CPU sample unavailable",e);}
+            }
+        };
+        void monitor(){
+            main.removeCallbacks(sample);
+            if(adaptive!=null&&adaptive.optInt("adaptive")==2)main.post(sample);
+        }
+        static final class Pin{
+            int uid,mask;
+            long inode;
+        }
+        final Map<Integer,Pin> pins=new HashMap<>();
+        boolean affinity(int tid,int mask){
+            try{
+                java.lang.Process p=new ProcessBuilder("/system/bin/taskset","-p",Integer.toHexString(mask),String.valueOf(tid)).redirectErrorStream(true).start();
+                if(!p.waitFor(200,java.util.concurrent.TimeUnit.MILLISECONDS)){p.destroyForcibly();return false;}
+                return p.exitValue()==0;
+            }catch(Exception e){return false;}
+        }
+        int allowed(int tid)throws Exception{
+            for(String line:read(new File("/proc/"+tid+"/status")).split("\n"))
+                if(line.startsWith("Cpus_allowed:"))return Integer.parseInt(line.substring(13).trim(),16);
+            return 0;
+        }
+        void pin(int tid)throws Exception{
+            if(pins.size()>=2||pins.containsKey(tid)||allowed(tid)!=255)return;
+            android.system.StructStat stat=android.system.Os.stat("/proc/"+tid);
+            if(stat.st_uid!=gameUid)return;
+            Pin pin=new Pin();pin.uid=gameUid;pin.inode=stat.st_ino;pin.mask=255;
+            if(affinity(tid,0xf0))pins.put(tid,pin);
+        }
         final Map<Integer,Integer> boosted=new HashMap<>();
         int gameUid=-1;
         final Runnable scan=this::boostGame;
@@ -129,6 +179,7 @@ public final class GauguinProfiles {
                         if(boosted.size()>=4)break;
                         int tid=Integer.parseInt(t.getName());
                         if(tid!=p.pid&&!read(new File(t,"comm")).matches("UnityMain|UnityGfxDeviceW|RenderThread|RHIThread|GameThread"))continue;
+                        if(tid!=p.pid&&running)pin(tid);
                         int old=android.os.Process.getThreadPriority(tid);
                         if(old!=0||!running||android.system.Os.stat("/proc/"+tid).st_uid!=gameUid)continue;
                         android.os.Process.setThreadPriority(tid,-2);
@@ -145,6 +196,12 @@ public final class GauguinProfiles {
                 if(android.system.Os.stat("/proc/"+tid).st_uid==gameUid&&android.os.Process.getThreadPriority(tid)==-2)
                     android.os.Process.setThreadPriority(tid,e.getValue());
             }catch(Exception ignored){}
+            for(Map.Entry<Integer,Pin> e:pins.entrySet())try{
+                int tid=e.getKey();Pin pin=e.getValue();
+                android.system.StructStat st=android.system.Os.stat("/proc/"+tid);
+                if(st.st_uid==pin.uid&&st.st_ino==pin.inode&&allowed(tid)==0xf0)affinity(tid,pin.mask);
+            }catch(Exception ignored){}
+            pins.clear();
             boosted.clear();gameUid=uid;
             if(uid>=0 && running){boostGame();main.postDelayed(scan,2500);}
         }
@@ -188,6 +245,8 @@ public final class GauguinProfiles {
                     JSONArray actions=r.optJSONArray("actions");
                     if(actions==null||actions.optJSONObject(0)==null||!actions.optJSONObject(0).has("adaptive"))continue;
                     adaptive=actions.optJSONObject(0);
+                    try{saved=read(KP);}catch(Exception ignored){}
+                    monitor();
                     f.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
                     f.addAction(Intent.ACTION_BATTERY_LOW);
                     f.addAction(Intent.ACTION_BATTERY_OKAY);
@@ -201,11 +260,13 @@ public final class GauguinProfiles {
             }catch(Throwable t){close();throw t;}
         }
         void close(){
-            running=false;game(-1);
+            running=false;
+            if(saved!=null&&Settings.Secure.getInt(app.getContentResolver(),KEY,0)==0)
+                try{mode(saved);publishMode(app);}catch(Exception ignored){}
             if(thermal!=null)try{app.getSystemService(PowerManager.class).removeThermalStatusListener(thermal);}catch(Throwable ignored){}
             try{app.unregisterReceiver(this);}catch(Throwable ignored){}
             try{if(watch)ActivityTaskManager.getInstance().unregisterTaskStackListener(listener);}catch(Throwable ignored){}
-            main.removeCallbacksAndMessages(null);worker.quitSafely();
+            main.removeCallbacksAndMessages(null);main.post(()->game(-1));worker.quitSafely();
         }
         public void onReceive(Context c,Intent i){
             try{
@@ -218,8 +279,8 @@ public final class GauguinProfiles {
                     case PowerManager.ACTION_POWER_SAVE_MODE_CHANGED:
                     case Intent.ACTION_BATTERY_LOW:
                     case Intent.ACTION_BATTERY_OKAY:reconsider();break;
-                    case Intent.ACTION_SCREEN_ON:fire("screenOn");if(watch)queue();break;
-                    case Intent.ACTION_SCREEN_OFF:fire("screenOff");break;
+                    case Intent.ACTION_SCREEN_ON:monitor();fire("screenOn");if(watch)queue();break;
+                    case Intent.ACTION_SCREEN_OFF:main.removeCallbacks(sample);ticks=0;busy=false;fire("screenOff");break;
                     default:charging=Intent.ACTION_POWER_CONNECTED.equals(i.getAction());fire("batteryCharging");
                 }
             }catch(Throwable t){android.util.Log.e("Gauguin","broadcast",t);}
@@ -309,7 +370,8 @@ public final class GauguinProfiles {
                 int target=2,uid=-1;
                 if(!pm.isInteractive()||level<=15||pm.isPowerSaveMode()||policy==1)target=1;
                 else if(pm.getCurrentThermalStatus()<PowerManager.THERMAL_STATUS_MODERATE){
-                    if(policy==3 && ("com.miui.home".equals(front)||"com.android.systemui".equals(front)))target=3;
+                    if(policy==2&&busy)target=3;
+                    if(policy==3&&!front.isEmpty())target=3;
                     if(policy==4 && !front.isEmpty())try{
                         android.content.pm.ApplicationInfo ai=app.getPackageManager().getApplicationInfo(front,0);
                         if(ai.category==0||(ai.flags&android.content.pm.ApplicationInfo.FLAG_IS_GAME)!=0){

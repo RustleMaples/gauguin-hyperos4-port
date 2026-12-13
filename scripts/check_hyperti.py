@@ -14,9 +14,9 @@ if shell("getprop ro.product.device") not in ("gauguin", "gauguinpro"):
 checks = {
     "boot": ("getprop sys.boot_completed", "1"),
     "Settings": ("sha256sum /system_ext/priv-app/Settings/Settings.apk",
-                 "a31616f78363f142a6b56af3722a76f270d149ba0c2ed6f57756aff7fcd81cbc"),
+                 "aa1ca202ed4f66bd20fd93929bc31b2372aa65f9f5386961fd914d21e7f34824"),
     "profiles": ("sha256sum /system_ext/framework/miui-services.jar",
-                 "ec96f855bb3788f24a3bdbf5bf75c92ce5ba449761f3f921241503b8826737d6"),
+                 "f2b6621996940c87cd9a96e13756e7dd71dccf03f47b11721f39ef58e20c8abe"),
     "phone": ("service check phone", "Service phone: found"),
     "Bluetooth": ("service check bluetooth_manager", "Service bluetooth_manager: found"),
     "NFC after unlock": ("service check nfc", "Service nfc: found"),
