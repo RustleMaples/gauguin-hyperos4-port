@@ -72,6 +72,10 @@
 .end method
 
 
+.method public static native nativePatchWeather(JIIII)I
+.end method
+
+
 # void onBindApplication(ApplicationInfo info)
 # Called from ActivityThread.handleBindApplication for every app process start.
 .method public static onBindApplication(Landroid/content/pm/ApplicationInfo;)V
@@ -85,9 +89,9 @@
 
     invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
 
-    move-result v0
+    move-result v1
 
-    if-eqz v0, :done
+    if-eqz v1, :check_weather
 
     invoke-static {}, Landroid/app/ActivityThread;->currentActivityThread()Landroid/app/ActivityThread;
 
@@ -108,6 +112,30 @@
     if-ne v0, v2, :done
 
     invoke-static {}, Lcom/gauguin/advanced/GauguinNative;->spoofBuild()V
+
+    goto :done
+
+    :check_weather
+    const-string v1, "com.miui.weather2"
+
+    invoke-virtual {v1, v0}, Ljava/lang/String;->equals(Ljava/lang/Object;)Z
+
+    move-result v1
+
+    if-eqz v1, :done
+
+    :try_start_weather
+    invoke-static {}, Landroid/app/ActivityThread;->currentActivityThread()Landroid/app/ActivityThread;
+
+    move-result-object v0
+
+    invoke-virtual {v0}, Landroid/app/ActivityThread;->getSystemContext()Landroid/app/ContextImpl;
+
+    move-result-object v0
+
+    invoke-static {v0}, Lcom/gauguin/advanced/GauguinWeather;->start(Landroid/content/Context;)V
+    :try_end_weather
+    .catch Ljava/lang/Throwable; {:try_start_weather .. :try_end_weather} :done
 
     :done
     return-void
