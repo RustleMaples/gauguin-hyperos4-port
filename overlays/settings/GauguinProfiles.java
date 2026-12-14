@@ -69,6 +69,16 @@ public final class GauguinProfiles {
                 }
             });
 
+        ContentObserver weatherObs = new ContentObserver(h) {
+            @Override
+            public void onChange(boolean selfChange) {
+                publishWeatherFlags(cr);
+            }
+        };
+        cr.registerContentObserver(Settings.Secure.getUriFor("gauguin_weather_hyper"), false, weatherObs);
+        cr.registerContentObserver(Settings.Secure.getUriFor("gauguin_weather_app"), false, weatherObs);
+        cr.registerContentObserver(Settings.Secure.getUriFor("gauguin_weather_city"), false, weatherObs);
+
         h.post(new Runnable() {
             @Override
             public void run() {
@@ -89,6 +99,20 @@ public final class GauguinProfiles {
         } catch (Throwable t) {
             Log.w(TAG, "initial auto_kprofiles read failed", t);
             putSafe(cr, "gauguin_auto_kp_actual", "error");
+        }
+        publishWeatherFlags(cr);
+    }
+
+    private static void publishWeatherFlags(ContentResolver cr) {
+        try {
+            int h = Settings.Secure.getInt(cr, "gauguin_weather_hyper", 1) != 0 ? 1 : 0;
+            int a = Settings.Secure.getInt(cr, "gauguin_weather_app", 1) != 0 ? 2 : 0;
+            int c = Settings.Secure.getInt(cr, "gauguin_weather_city", 1) != 0 ? 4 : 0;
+            Class.forName("android.os.SystemProperties")
+                .getMethod("set", String.class, String.class)
+                .invoke(null, "persist.sys.gauguin_weather", Integer.toString(h | a | c));
+        } catch (Throwable t) {
+            Log.w(TAG, "weather prop sync failed", t);
         }
     }
 

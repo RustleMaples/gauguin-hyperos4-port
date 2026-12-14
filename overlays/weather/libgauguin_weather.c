@@ -6,11 +6,24 @@
 #define PF_X         1u
 
 #define DT_NULL      0
+#define DT_PLTRELSZ  2
 #define DT_HASH      4
 #define DT_STRTAB    5
 #define DT_SYMTAB    6
+#define DT_RELA      7
+#define DT_RELASZ    8
+#define DT_RELAENT   9
 #define DT_SYMENT    11
+#define DT_PLTREL    20
+#define DT_JMPREL    23
 #define DT_GNU_HASH  0x6ffffef5
+
+#define R_AARCH64_GLOB_DAT   1025u
+#define R_AARCH64_JUMP_SLOT  1026u
+
+#define AT_FDCWD     (-100)
+#define O_RDONLY     0
+#define O_CLOEXEC    02000000
 
 #define PROT_READ    1
 #define PROT_WRITE   2
@@ -18,6 +31,12 @@
 
 #define MAX_EXEC_SEGS 8
 #define MAX_HITS      8
+
+typedef struct {
+    uint64_t r_offset;
+    uint64_t r_info;
+    int64_t  r_addend;
+} Elf64_Rela_t;
 
 typedef struct {
     uint8_t  e_ident[16];
@@ -76,6 +95,10 @@ typedef struct {
     const char     *strtab;
     const uint32_t *sysv_hash;
     const uint32_t *gnu_hash;
+    const Elf64_Rela_t *rela;
+    uint64_t            relasz;
+    const Elf64_Rela_t *jmprel;
+    uint64_t            pltrelsz;
 } elf_info_t;
 
 __attribute__((visibility("hidden")))
@@ -104,12 +127,52 @@ static int c_strcmp(const char *a, const char *b) {
     return (int)(uint8_t)*a - (int)(uint8_t)*b;
 }
 
+static unsigned long c_strlen(const char *s) {
+    unsigned long n = 0;
+    while (s[n])
+        n++;
+    return n;
+}
+
 static inline long sys_mprotect(void *addr, unsigned long len, int prot) {
     register long x0 __asm__("x0") = (long)addr;
     register long x1 __asm__("x1") = (long)len;
     register long x2 __asm__("x2") = (long)prot;
     register long x8 __asm__("x8") = 226; /* __NR_mprotect on aarch64 */
     __asm__ volatile("svc #0" : "+r"(x0) : "r"(x1), "r"(x2), "r"(x8) : "memory");
+    return x0;
+}
+
+static inline long sys_openat(int dirfd, const char *path, int flags) {
+    register long x0 __asm__("x0") = (long)dirfd;
+    register long x1 __asm__("x1") = (long)path;
+    register long x2 __asm__("x2") = (long)flags;
+    register long x3 __asm__("x3") = 0;
+    register long x8 __asm__("x8") = 56; /* __NR_openat on aarch64 */
+    __asm__ volatile("svc #0" : "+r"(x0) : "r"(x1), "r"(x2), "r"(x3), "r"(x8) : "memory");
+    return x0;
+}
+
+static inline long sys_read(int fd, void *buf, unsigned long len) {
+    register long x0 __asm__("x0") = (long)fd;
+    register long x1 __asm__("x1") = (long)buf;
+    register long x2 __asm__("x2") = (long)len;
+    register long x8 __asm__("x8") = 63; /* __NR_read on aarch64 */
+    __asm__ volatile("svc #0" : "+r"(x0) : "r"(x1), "r"(x2), "r"(x8) : "memory");
+    return x0;
+}
+
+static inline long sys_close(int fd) {
+    register long x0 __asm__("x0") = (long)fd;
+    register long x8 __asm__("x8") = 57; /* __NR_close on aarch64 */
+    __asm__ volatile("svc #0" : "+r"(x0) : "r"(x8) : "memory");
+    return x0;
+}
+
+static inline long sys_getpid(void) {
+    register long x0 __asm__("x0");
+    register long x8 __asm__("x8") = 172; /* __NR_getpid on aarch64 */
+    __asm__ volatile("svc #0" : "=r"(x0) : "r"(x8) : "memory");
     return x0;
 }
 
@@ -210,6 +273,8 @@ static int parse_elf(uintptr_t elf_base, uintptr_t page_size, elf_info_t *ei) {
     if (dyn_ph) {
         const Elf64_Dyn_t *dyn = (const Elf64_Dyn_t *)(ei->load_bias + (uintptr_t)dyn_ph->p_vaddr);
         uint64_t d_sym = 0, d_str = 0, d_hash = 0, d_ghash = 0;
+        uint64_t d_rela = 0, d_relasz = 0, d_jmprel = 0, d_pltrelsz = 0;
+        int64_t pltrel_type = DT_RELA;
         ei->syment = sizeof(Elf64_Sym_t);
         for (uint64_t i = 0; i < dyn_ph->p_memsz / sizeof(Elf64_Dyn_t); i++) {
             if (dyn[i].d_tag == DT_NULL)
@@ -220,6 +285,11 @@ static int parse_elf(uintptr_t elf_base, uintptr_t page_size, elf_info_t *ei) {
             case DT_SYMENT:   if (dyn[i].d_val >= sizeof(Elf64_Sym_t)) ei->syment = dyn[i].d_val; break;
             case DT_HASH:     d_hash = dyn[i].d_val; break;
             case DT_GNU_HASH: d_ghash = dyn[i].d_val; break;
+            case DT_RELA:     d_rela = dyn[i].d_val; break;
+            case DT_RELASZ:   d_relasz = dyn[i].d_val; break;
+            case DT_JMPREL:   d_jmprel = dyn[i].d_val; break;
+            case DT_PLTRELSZ: d_pltrelsz = dyn[i].d_val; break;
+            case DT_PLTREL:   pltrel_type = (int64_t)dyn[i].d_val; break;
             default: break;
             }
         }
@@ -227,6 +297,12 @@ static int parse_elf(uintptr_t elf_base, uintptr_t page_size, elf_info_t *ei) {
         ei->strtab    = (const char *)resolve_dyn_ptr(ei, elf_base, d_str);
         ei->sysv_hash = (const uint32_t *)resolve_dyn_ptr(ei, elf_base, d_hash);
         ei->gnu_hash  = (const uint32_t *)resolve_dyn_ptr(ei, elf_base, d_ghash);
+        ei->rela      = (const Elf64_Rela_t *)resolve_dyn_ptr(ei, elf_base, d_rela);
+        ei->relasz    = d_relasz;
+        if (pltrel_type == DT_RELA) {
+            ei->jmprel   = (const Elf64_Rela_t *)resolve_dyn_ptr(ei, elf_base, d_jmprel);
+            ei->pltrelsz = d_pltrelsz;
+        }
     }
     return 1;
 }
@@ -663,4 +739,305 @@ int32_t Java_com_gauguin_advanced_GauguinNative_nativePatchWeather(
     if (target == TARGET_APP)
         return patch_app(&ei, flags, city_limit, psize);
     return 0;
+}
+
+typedef void *(*loader_dlopen_fn)(const char *filename, int flags, const void *caller_addr);
+typedef void *(*loader_android_dlopen_ext_fn)(const char *filename, int flags, const void *extinfo, const void *caller_addr);
+typedef int (*sysprop_get_fn)(const char *name, char *value);
+typedef int (*android_log_print_fn)(int prio, const char *tag, const char *fmt, ...);
+
+static loader_dlopen_fn orig_loader_dlopen;
+static loader_android_dlopen_ext_fn orig_loader_android_dlopen_ext;
+static sysprop_get_fn s_sysprop_get;
+static android_log_print_fn s_log_print;
+
+static int s_weather_pid;
+static int s_non_weather_pid;
+static int s_patched_hyper_pid;
+static int s_patched_app_pid;
+
+static int parse_hex_u64(const char *s, int len, uintptr_t *out) {
+    if (len <= 0)
+        return 0;
+    uintptr_t v = 0;
+    for (int i = 0; i < len; i++) {
+        char c = s[i];
+        uintptr_t d;
+        if (c >= '0' && c <= '9') d = (uintptr_t)(c - '0');
+        else if (c >= 'a' && c <= 'f') d = (uintptr_t)(c - 'a' + 10);
+        else if (c >= 'A' && c <= 'F') d = (uintptr_t)(c - 'A' + 10);
+        else return 0;
+        v = (v << 4) | d;
+    }
+    *out = v;
+    return 1;
+}
+
+static int str_ends_with(const char *s, int slen, const char *suf, int suflen) {
+    if (slen < suflen)
+        return 0;
+    for (int i = 0; i < suflen; i++) {
+        if (s[slen - suflen + i] != suf[i])
+            return 0;
+    }
+    return 1;
+}
+
+static int match_lib_arg(const char *filename, const char *libname) {
+    if (!filename)
+        return 0;
+    unsigned long flen = c_strlen(filename);
+    unsigned long llen = c_strlen(libname);
+    if (flen < llen)
+        return 0;
+    if (!str_ends_with(filename, (int)flen, libname, (int)llen))
+        return 0;
+    return (flen == llen || filename[flen - llen - 1] == '/');
+}
+
+static uintptr_t match_maps_line(const char *line, int len, const char *suffix, int suflen) {
+    while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r'))
+        len--;
+    if (!str_ends_with(line, len, suffix, suflen))
+        return 0;
+
+    int i = 0;
+    while (i < len && line[i] != '-')
+        i++;
+    if (i == 0 || i >= len)
+        return 0;
+    uintptr_t start = 0;
+    if (!parse_hex_u64(line, i, &start))
+        return 0;
+
+    /* Skip end address -> perms */
+    while (i < len && line[i] != ' ')
+        i++;
+    while (i < len && line[i] == ' ')
+        i++;
+    if (i >= len || line[i] != 'r')
+        return 0;
+
+    /* Skip perms -> offset */
+    while (i < len && line[i] != ' ')
+        i++;
+    while (i < len && line[i] == ' ')
+        i++;
+    int off_s = i;
+    while (i < len && line[i] != ' ')
+        i++;
+    uintptr_t offset = 1;
+    if (!parse_hex_u64(line + off_s, i - off_s, &offset) || offset != 0)
+        return 0;
+
+    return start;
+}
+
+static uintptr_t find_elf_base_by_suffix(const char *suffix) {
+    int fd = (int)sys_openat(AT_FDCWD, "/proc/self/maps", O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return 0;
+
+    int suflen = (int)c_strlen(suffix);
+    char buf[4096];
+    int carry = 0;
+    uintptr_t found = 0;
+
+    for (;;) {
+        long n = sys_read(fd, buf + carry, (unsigned long)(sizeof(buf) - 1u - (unsigned)carry));
+        if (n <= 0)
+            break;
+        int total = carry + (int)n;
+        int line_start = 0;
+        for (int i = 0; i < total; i++) {
+            if (buf[i] == '\n') {
+                found = match_maps_line(buf + line_start, i - line_start, suffix, suflen);
+                if (found)
+                    goto out;
+                line_start = i + 1;
+            }
+        }
+        carry = total - line_start;
+        if (carry >= (int)sizeof(buf) - 1)
+            carry = 0;
+        else if (carry > 0 && line_start > 0) {
+            for (int k = 0; k < carry; k++)
+                buf[k] = buf[line_start + k];
+        }
+    }
+    if (carry > 0)
+        found = match_maps_line(buf, carry, suffix, suflen);
+
+out:
+    sys_close(fd);
+    return found;
+}
+
+static int is_weather_process(int pid) {
+    if (__atomic_load_n(&s_weather_pid, __ATOMIC_ACQUIRE) == pid)
+        return 1;
+    if (__atomic_load_n(&s_non_weather_pid, __ATOMIC_ACQUIRE) == pid)
+        return 0;
+
+    int fd = (int)sys_openat(AT_FDCWD, "/proc/self/cmdline", O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return 0;
+    char cmd[64];
+    long n = sys_read(fd, cmd, sizeof(cmd) - 1);
+    sys_close(fd);
+    if (n <= 0)
+        return 0;
+    cmd[n] = '\0';
+
+    if (c_strcmp(cmd, "com.miui.weather2") == 0) {
+        __atomic_store_n(&s_weather_pid, pid, __ATOMIC_RELEASE);
+        return 1;
+    }
+    if (c_strcmp(cmd, "usap64") != 0 && cmd[0] != '\0')
+        __atomic_store_n(&s_non_weather_pid, pid, __ATOMIC_RELEASE);
+    return 0;
+}
+
+static uintptr_t lookup_elf_sym_by_suffix(const char *suffix, const char *sym_name) {
+    uintptr_t base = find_elf_base_by_suffix(suffix);
+    if (!base)
+        return 0;
+    elf_info_t ei;
+    if (!parse_elf(base, 4096u, &ei))
+        return 0;
+    return lookup_dynsym(&ei, sym_name);
+}
+
+static int32_t read_weather_flags(void) {
+    sysprop_get_fn fn = __atomic_load_n(&s_sysprop_get, __ATOMIC_ACQUIRE);
+    if (!fn) {
+        fn = (sysprop_get_fn)lookup_elf_sym_by_suffix("/libc.so", "__system_property_get");
+        if (fn)
+            __atomic_store_n(&s_sysprop_get, fn, __ATOMIC_RELEASE);
+    }
+    if (!fn)
+        return FLAG_HYPER | FLAG_APP | FLAG_CITY;
+
+    char val[92];
+    val[0] = '\0';
+    int len = fn("persist.sys.gauguin_weather", val);
+    if (len == 1 && val[0] >= '0' && val[0] <= '7')
+        return (int32_t)(val[0] - '0');
+    return FLAG_HYPER | FLAG_APP | FLAG_CITY;
+}
+
+static void log_weather_patch(const char *lib, int32_t count, int32_t flags) {
+    android_log_print_fn lfn = __atomic_load_n(&s_log_print, __ATOMIC_ACQUIRE);
+    if (!lfn) {
+        lfn = (android_log_print_fn)lookup_elf_sym_by_suffix("/liblog.so", "__android_log_print");
+        if (lfn)
+            __atomic_store_n(&s_log_print, lfn, __ATOMIC_RELEASE);
+    }
+    if (lfn)
+        lfn(4 /* ANDROID_LOG_INFO */, "GauguinWeather", "patched %s: %d (flags=%d)", lib, count, flags);
+}
+
+static void maybe_patch_weather(const char *filename) {
+    int is_hyper = match_lib_arg(filename, "libhyper_opengl.so");
+    int is_app = !is_hyper && match_lib_arg(filename, "libapp.so");
+    if (!is_hyper && !is_app)
+        return;
+
+    int pid = (int)sys_getpid();
+    if (!is_weather_process(pid))
+        return;
+
+    if (is_hyper) {
+        if (__atomic_exchange_n(&s_patched_hyper_pid, pid, __ATOMIC_ACQ_REL) == pid)
+            return;
+        int32_t flags = read_weather_flags();
+        if ((flags & FLAG_HYPER) == 0) {
+            log_weather_patch("libhyper_opengl.so", 0, flags);
+            return;
+        }
+        uintptr_t base = find_elf_base_by_suffix("/libhyper_opengl.so");
+        elf_info_t ei;
+        int32_t rc = (base && parse_elf(base, 4096u, &ei)) ? patch_hyper(&ei, flags, 4096u) : -1;
+        log_weather_patch("libhyper_opengl.so", rc, flags);
+        return;
+    }
+
+    if (__atomic_exchange_n(&s_patched_app_pid, pid, __ATOMIC_ACQ_REL) == pid)
+        return;
+    int32_t flags = read_weather_flags();
+    if ((flags & (FLAG_APP | FLAG_CITY)) == 0) {
+        log_weather_patch("libapp.so", 0, flags);
+        return;
+    }
+    uintptr_t base = find_elf_base_by_suffix("/libapp.so");
+    elf_info_t ei;
+    int32_t rc = (base && parse_elf(base, 4096u, &ei)) ? patch_app(&ei, flags, 1023, 4096u) : -1;
+    log_weather_patch("libapp.so", rc, flags);
+}
+
+static void *hook_loader_dlopen(const char *filename, int flags, const void *caller_addr) {
+    loader_dlopen_fn orig = __atomic_load_n(&orig_loader_dlopen, __ATOMIC_ACQUIRE);
+    void *ret = orig ? orig(filename, flags, caller_addr) : 0;
+    if (ret && filename)
+        maybe_patch_weather(filename);
+    return ret;
+}
+
+static void *hook_loader_android_dlopen_ext(const char *filename, int flags,
+                                            const void *extinfo, const void *caller_addr) {
+    loader_android_dlopen_ext_fn orig = __atomic_load_n(&orig_loader_android_dlopen_ext, __ATOMIC_ACQUIRE);
+    void *ret = orig ? orig(filename, flags, extinfo, caller_addr) : 0;
+    if (ret && filename)
+        maybe_patch_weather(filename);
+    return ret;
+}
+
+static void patch_reloc_table(const elf_info_t *ei, const Elf64_Rela_t *relas, uint64_t bytes) {
+    if (!relas || bytes < sizeof(Elf64_Rela_t) || !ei->symtab || !ei->strtab)
+        return;
+    uint64_t count = bytes / sizeof(Elf64_Rela_t);
+    for (uint64_t i = 0; i < count; i++) {
+        uint32_t rtype = (uint32_t)(relas[i].r_info & 0xffffffffu);
+        if (rtype != R_AARCH64_JUMP_SLOT && rtype != R_AARCH64_GLOB_DAT)
+            continue;
+        uint32_t symidx = (uint32_t)(relas[i].r_info >> 32);
+        const Elf64_Sym_t *sym = (const Elf64_Sym_t *)(ei->symtab + (uintptr_t)symidx * ei->syment);
+        const char *name = ei->strtab + sym->st_name;
+
+        uintptr_t hook_addr = 0;
+        uintptr_t *slot = (uintptr_t *)(ei->load_bias + (uintptr_t)relas[i].r_offset);
+        uintptr_t cur = *slot;
+        if (cur == 0)
+            continue;
+
+        if (c_strcmp(name, "__loader_dlopen") == 0) {
+            hook_addr = (uintptr_t)hook_loader_dlopen;
+            if (cur != hook_addr)
+                __atomic_store_n(&orig_loader_dlopen, (loader_dlopen_fn)cur, __ATOMIC_RELEASE);
+        } else if (c_strcmp(name, "__loader_android_dlopen_ext") == 0) {
+            hook_addr = (uintptr_t)hook_loader_android_dlopen_ext;
+            if (cur != hook_addr)
+                __atomic_store_n(&orig_loader_android_dlopen_ext, (loader_android_dlopen_ext_fn)cur, __ATOMIC_RELEASE);
+        }
+
+        if (hook_addr && cur != hook_addr) {
+            uintptr_t page = (uintptr_t)slot & ~(uintptr_t)4095u;
+            if (sys_mprotect((void *)page, 4096u, PROT_READ | PROT_WRITE) >= 0) {
+                *slot = hook_addr;
+                sys_mprotect((void *)page, 4096u, PROT_READ);
+            }
+        }
+    }
+}
+
+__attribute__((constructor))
+static void gauguin_weather_init(void) {
+    uintptr_t libdl_base = find_elf_base_by_suffix("/libdl.so");
+    if (!libdl_base)
+        return;
+    elf_info_t ei;
+    if (!parse_elf(libdl_base, 4096u, &ei))
+        return;
+    patch_reloc_table(&ei, ei.jmprel, ei.pltrelsz);
+    patch_reloc_table(&ei, ei.rela, ei.relasz);
 }
